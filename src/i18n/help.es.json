@@ -34,6 +34,14 @@
           "type": "link",
           "topic": "projects",
           "label": "Guardar y abrir proyectos"
+        },
+        {
+          "type": "h",
+          "text": "Exportar imágenes en un zip"
+        },
+        {
+          "type": "p",
+          "text": "Si una imprenta o una herramienta te pide las imágenes sueltas en vez de un PDF, pulsa «Exportar imágenes» junto a «Generar PDF». Se descarga un zip con las cartas numeradas en su orden (001_dragon.jpg, 002_mago.png…), repitiendo cada copia o indicando las copias en el nombre (« x3»). Si tienes el recorte activado puedes aplicarlo al exportar; si no, se copian los archivos originales sin recodificar. También puedes incluir el reverso común y los reversos propios; las cartas en blanco no se exportan."
         }
       ]
     },

@@ -1,5 +1,6 @@
 import type { BuildInput } from '../pdf/buildPdf';
 import type { Analysis } from '../pdf/extractImages';
+import type { ExportImagesInput } from './exportImages.worker';
 import type { ExtractInput } from './extract.worker';
 import type { MergeInput } from './merge.worker';
 import type { SplitInput } from './split.worker';
@@ -9,6 +10,7 @@ export { TaskError } from './runWorker';
 export type { TaskOptions } from './runWorker';
 
 export type GeneratePdf = (input: BuildInput, options?: TaskOptions) => Promise<Uint8Array>;
+export type ExportImages = (input: ExportImagesInput, options?: TaskOptions) => Promise<Uint8Array>;
 export type MergePdfs = (input: MergeInput, options?: TaskOptions) => Promise<Uint8Array>;
 export type SplitImages = (input: SplitInput, options?: TaskOptions) => Promise<Uint8Array>;
 export type AnalyzePdfImages = (input: ExtractInput, options?: TaskOptions) => Promise<Analysis>;
@@ -18,6 +20,14 @@ export type ConvertHeic = (data: ArrayBuffer, options?: TaskOptions) => Promise<
 export const generatePdf: GeneratePdf = (input, options) =>
   runWorker(
     () => new Worker(new URL('./pdf.worker.ts', import.meta.url), { type: 'module' }),
+    input,
+    options,
+  );
+
+/** Exporta las imágenes en orden en un ZIP, recortándolas en un Web Worker si toca. */
+export const exportImages: ExportImages = (input, options) =>
+  runWorker(
+    () => new Worker(new URL('./exportImages.worker.ts', import.meta.url), { type: 'module' }),
     input,
     options,
   );
