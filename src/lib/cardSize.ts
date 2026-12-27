@@ -1,5 +1,5 @@
 import type { Dpi } from './dpi';
-import type { LayoutSettings } from './settings';
+import { activeSourceBleedMm, type LayoutSettings } from './settings';
 import type { Rotation } from './template';
 import { mmToPt } from './units';
 
@@ -14,23 +14,65 @@ export interface ImageInfo {
   dpi: Dpi | null;
 }
 
-/** Tamaño de la carta en puntos: forzado en mm o según los ppp de la imagen (72 si no los tiene). */
+/**
+ * Si la imagen (ya en el marco de su hueco) admite descontar el margen de corte que trae.
+ * Forzando ancho y alto (o con plantilla) siempre cabe, porque ese tamaño es ya el de la carta sin
+ * margen; en el resto, hace falta que la imagen mida más del doble del margen en ambos ejes.
+ */
+export function hasTrimmedBleed(image: ImageInfo, settings: LayoutSettings): boolean {
+  const bleedPt = mmToPt(activeSourceBleedMm(settings));
+  if (bleedPt <= 0) return false;
+  if (settings.mode === 'template') return true;
+  if (settings.forceWidth && settings.forceHeight) return true;
+  if (settings.forceWidth) {
+    const fullHeight =
+      ((mmToPt(settings.cardWidthMm) + 2 * bleedPt) * image.heightPx) / image.widthPx;
+    return fullHeight > 2 * bleedPt;
+  }
+  if (settings.forceHeight) {
+    const fullWidth =
+      ((mmToPt(settings.cardHeightMm) + 2 * bleedPt) * image.widthPx) / image.heightPx;
+    return fullWidth > 2 * bleedPt;
+  }
+  const dpiX = image.dpi?.x ?? 72;
+  const dpiY = image.dpi?.y ?? 72;
+  return (image.widthPx * 72) / dpiX > 2 * bleedPt && (image.heightPx * 72) / dpiY > 2 * bleedPt;
+}
+
+/**
+ * Tamaño de la carta en puntos: forzado en mm o según los ppp de la imagen (72 si no los tiene).
+ * Si las imágenes ya traen margen de corte, el tamaño devuelto es el de la carta sin ese margen.
+ */
 export function cardSize(image: ImageInfo, settings: LayoutSettings): Size {
   const { widthPx, heightPx } = image;
+  const bleedPt = mmToPt(activeSourceBleedMm(settings));
   if (settings.forceWidth && settings.forceHeight) {
     return { width: mmToPt(settings.cardWidthMm), height: mmToPt(settings.cardHeightMm) };
   }
   if (settings.forceWidth) {
     const width = mmToPt(settings.cardWidthMm);
+    if (bleedPt > 0) {
+      const fullHeight = ((width + 2 * bleedPt) * heightPx) / widthPx;
+      if (fullHeight > 2 * bleedPt) return { width, height: fullHeight - 2 * bleedPt };
+    }
     return { width, height: (width * heightPx) / widthPx };
   }
   if (settings.forceHeight) {
     const height = mmToPt(settings.cardHeightMm);
+    if (bleedPt > 0) {
+      const fullWidth = ((height + 2 * bleedPt) * widthPx) / heightPx;
+      if (fullWidth > 2 * bleedPt) return { width: fullWidth - 2 * bleedPt, height };
+    }
     return { width: (height * widthPx) / heightPx, height };
   }
   const dpiX = image.dpi?.x ?? 72;
   const dpiY = image.dpi?.y ?? 72;
-  return { width: (widthPx * 72) / dpiX, height: (heightPx * 72) / dpiY };
+  const fullWidth = (widthPx * 72) / dpiX;
+  const fullHeight = (heightPx * 72) / dpiY;
+  if (bleedPt > 0 && fullWidth > 2 * bleedPt && fullHeight > 2 * bleedPt) {
+    return { width: fullWidth - 2 * bleedPt, height: fullHeight - 2 * bleedPt };
+  }
+  return { width: fullWidth, height: fullHeight };
 }
 
 /**

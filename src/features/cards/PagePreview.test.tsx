@@ -179,6 +179,18 @@ describe('PagePreview', () => {
     expect(container.querySelectorAll('[data-testid="bleed"] rect')).toHaveLength(4);
   });
 
+  it('cuando las imágenes ya traen margen de corte, el margen dibuja cuatro bandas de la propia imagen', () => {
+    useSettingsStore.getState().update({
+      sourceBleed: { enabled: true, mm: 3 },
+      bleed: { ...DEFAULT_SETTINGS.bleed, enabled: true, mm: 2, fill: 'color' },
+    });
+    useCardsStore.getState().addImages([image('a.png')]);
+    const { container } = render(<PagePreview />);
+    // La carta más las cuatro bandas del margen real de la imagen.
+    expect(images(container)).toHaveLength(5);
+    expect(container.querySelectorAll('clipPath')).toHaveLength(4);
+  });
+
   it('explica el problema si solo hay imágenes en blanco', () => {
     useCardsStore.getState().addBlank();
     render(<PagePreview />);

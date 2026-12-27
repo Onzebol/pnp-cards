@@ -157,6 +157,15 @@
           "type": "p",
           "text": "To rotate one card, or to change the direction of the automatic rotation, use the “Rotate 90° left” and “Rotate 90° right” buttons in its info (the card’s button). A chosen rotation overrides the automatic one and is saved with the project; the card’s tile shows how it will come out. Cropping is applied before rotating, and the card’s back follows its rotation."
         },
+        { "type": "h", "text": "Images that already include bleed" },
+        {
+          "type": "p",
+          "text": "Many print and play files and images prepared for online printers already include bleed inside each image (usually 3 mm on each side). Tick “Images already include bleed” and enter how many millimetres they include: the card becomes the inner area without that bleed, cut lines sit on the real edge, and any forced size applies to the trimmed card. Backs also have that bleed subtracted."
+        },
+        {
+          "type": "p",
+          "text": "If you turn on “Bleed” under Cutting (with cards spaced out or a template), the real bleed from the image itself is drawn around each card, up to the width you set. Without it, or with cards butted together, each image is clipped at its real edge. When manual cropping is on, this option is disabled because the crop already defines the visible area."
+        },
         { "type": "h", "text": "Recommended resolution" },
         {
           "type": "p",
@@ -235,6 +244,10 @@
         {
           "type": "p",
           "text": "The fill decides what shows in the band: “Solid colour” uses the chosen colour; “Stretch the edge” repeats the card’s last row and column outwards, and “Mirror the edge” copies the card’s edge reflected, like a mirror held against it. Corners are filled with their own corner of the card. Blank cards keep the solid colour."
+        },
+        {
+          "type": "p",
+          "text": "If “Images already include bleed” is ticked under Card size, the real bleed inside each image is drawn instead (up to the configured width, never more than the image includes). With cards butted together, each image is clipped at its real edge."
         },
         {
           "type": "note",

@@ -1,7 +1,7 @@
-import { bleedRects, type BleedBand } from './bleed';
-import { cardSize, rotatedImage, type Size } from './cardSize';
+import { bleedRects, effectiveBleedPt, type BleedBand } from './bleed';
+import { cardSize, hasTrimmedBleed, rotatedImage, type Size } from './cardSize';
 import { cornerRadius } from './corners';
-import { coverCrop, CROP_DPI, cropRect, type PxRect } from './crop';
+import { backCrop, CROP_DPI, cropRect, sourceBleedCrop, type PxRect } from './crop';
 import { cutLines, type CutLines } from './cutLines';
 import type { Dpi } from './dpi';
 import { headerPlacement, type HeaderPlacement } from './header';
@@ -17,7 +17,7 @@ import {
   type Template,
 } from './template';
 import { mmToPt } from './units';
-import type { LayoutSettings } from './settings';
+import { activeSourceBleedMm, type LayoutSettings } from './settings';
 
 export interface CardSpec {
   widthPx: number;
@@ -158,6 +158,7 @@ function backPage(
 ): PlannedPage {
   const { width: W, height: H } = front.size;
   const long = settings.backs.flip === 'long';
+  const sourceBleedPt = mmToPt(activeSourceBleedMm(settings));
   const items = front.items
     .filter((item) => backOf(cards[item.card], back) !== null)
     .map(({ card, placement: box, rotation }): PlannedItem => {
@@ -169,7 +170,7 @@ function backPage(
         placement: long
           ? { ...box, x: W - box.x - box.width }
           : { ...box, y: H - box.y - box.height },
-        crop: coverCrop(own ?? back!, local.width / local.height),
+        crop: backCrop(own ?? back!, local, sourceBleedPt),
         // Sin plantilla, un reverso derecho se queda sin giro, como las cartas.
         rotation: rotation === undefined && flipped === 0 ? undefined : flipped,
         ...(own ? { ownBack: true as const } : {}),
@@ -260,11 +261,7 @@ function withBacks(
  */
 /** Rectángulos del margen de corte para buscar sitio: aquí la carta que los rellena no importa. */
 function bleedRectsForFit(settings: LayoutSettings, frame: Placement[]) {
-  return bleedRects(
-    frame,
-    settings,
-    frame.map(() => null),
-  ).map((b) => b.rect);
+  return bleedRects(frame, settings).map((b) => b.rect);
 }
 
 function pageHeader(settings: LayoutSettings, page: Size, frame: Placement[]) {
@@ -300,7 +297,8 @@ function planTemplate(
   const { page } = resolveGrid(settings);
   const perPage = Math.max(1, template.slots.length);
   const lines = settings.cutLines;
-  const gap = MARK_GAP + (settings.bleed.enabled ? mmToPt(settings.bleed.mm) : 0);
+  const sourceBleedPt = mmToPt(activeSourceBleedMm(settings));
+  const gap = MARK_GAP + effectiveBleedPt(settings);
   const radius = cornerRadius(settings);
   const { header, rulerOn } = pageExtras(
     settings,
@@ -318,11 +316,17 @@ function planTemplate(
         slot,
         slotRotation(settings, cards[card], crops[card], slotLocalSize(box, slot)),
       );
+      const finalRotation = mirrored ? MIRRORED_ROTATION[rotation] : rotation;
+      const crop =
+        crops[card] ??
+        (!cards[card].blank && sourceBleedPt > 0
+          ? sourceBleedCrop(cards[card], slotLocalSize(box, finalRotation), sourceBleedPt)
+          : null);
       return {
         card,
         placement: mirrored ? { ...box, x: page.width - box.x - box.width } : box,
-        crop: crops[card],
-        rotation: mirrored ? MIRRORED_ROTATION[rotation] : rotation,
+        crop,
+        rotation: finalRotation,
       };
     });
     const boxes = items.map((i) => i.placement);
@@ -384,6 +388,13 @@ export function planDocument(
 
   const rotations = cardRotations(settings, cards, crops);
   const sizes = cardSizes(settings, cards, crops, rotations);
+  const sourceBleedPt = mmToPt(activeSourceBleedMm(settings));
+  const itemCrops = cards.map((c, i) => {
+    if (crops[i] || c.blank || sourceBleedPt <= 0) return crops[i];
+    if (!hasTrimmedBleed(rotatedImage(c, rotations[i]), settings)) return null;
+    const local = slotLocalSize({ x: 0, y: 0, ...sizes[i] }, rotations[i]);
+    return sourceBleedCrop(c, local, sourceBleedPt);
+  });
   const { perPage } = resolveGrid(settings);
   const radius = cornerRadius(settings);
   const reference = sizes[sequence[0]];
@@ -402,7 +413,7 @@ export function planDocument(
     const items: PlannedItem[] = pageCards.map((card, i) => ({
       card,
       placement: placements[i],
-      crop: crops[card],
+      crop: itemCrops[card],
       // Sin giro, la carta va derecha (y su reverso también, como hasta ahora).
       ...(rotations[card] === 0 ? {} : { rotation: rotations[card] }),
     }));
@@ -415,7 +426,9 @@ export function planDocument(
       bleed: bleedRects(
         placements,
         settings,
-        items.map((item, i) => (cards[item.card].blank ? null : i)),
+        items.map((item, i) =>
+          cards[item.card].blank || (sourceBleedPt > 0 && item.crop === null) ? null : i,
+        ),
       ),
       cutLines: cutLines(settings, pageSizes[0], reference),
       header,

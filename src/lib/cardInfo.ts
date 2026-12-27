@@ -1,7 +1,7 @@
-import { cardSize, rotatedImage, type ImageInfo } from './cardSize';
+import { cardSize, hasTrimmedBleed, rotatedImage, type ImageInfo } from './cardSize';
 import { CROP_DPI, cropRect } from './crop';
 import { cardRotations, slotRotation } from './rotation';
-import type { LayoutSettings } from './settings';
+import { activeSourceBleedMm, type LayoutSettings } from './settings';
 import { slotLocalSize, type Rotation } from './template';
 import { ptToMm, pxToMm } from './units';
 
@@ -26,6 +26,13 @@ export interface CardFit {
 /** Diferencias de menos del 0,5 % se consideran el mismo tamaño. */
 const TOLERANCE = 0.005;
 
+function trimMm(mm: Mm, bleedMm: number): Mm {
+  if (bleedMm > 0 && mm.width > 2 * bleedMm && mm.height > 2 * bleedMm) {
+    return { width: mm.width - 2 * bleedMm, height: mm.height - 2 * bleedMm };
+  }
+  return mm;
+}
+
 /**
  * Cómo sale la carta en el PDF. `rotation` es su giro en la página (elegido o automático): el
  * tamaño impreso se compara con el físico ya girado.
@@ -36,7 +43,11 @@ export function cardFit(
   rotation: Rotation = 0,
 ): CardFit {
   const dpi = image.dpi ?? { x: 72, y: 72 };
-  const physicalMm = { width: pxToMm(image.widthPx, dpi.x), height: pxToMm(image.heightPx, dpi.y) };
+  const bleedMm = activeSourceBleedMm(settings);
+  const physicalMm = trimMm(
+    { width: pxToMm(image.widthPx, dpi.x), height: pxToMm(image.heightPx, dpi.y) },
+    bleedMm,
+  );
   const base = { physicalMm, assumedDpi: !image.dpi };
 
   if (settings.mode === 'template') return { ...base, result: { kind: 'slot' } };
@@ -53,10 +64,10 @@ export function cardFit(
 
   const placed = rotatedImage(image, rotation);
   const placedDpi = placed.dpi ?? { x: 72, y: 72 };
-  const placedMm = {
-    width: pxToMm(placed.widthPx, placedDpi.x),
-    height: pxToMm(placed.heightPx, placedDpi.y),
-  };
+  const placedMm = trimMm(
+    { width: pxToMm(placed.widthPx, placedDpi.x), height: pxToMm(placed.heightPx, placedDpi.y) },
+    bleedMm,
+  );
   const printed = cardSize(placed, settings);
   const printedMm = { width: ptToMm(printed.width), height: ptToMm(printed.height) };
   const rx = printedMm.width / placedMm.width;
@@ -111,8 +122,16 @@ export function printedDpi(
   rotation: Rotation = 0,
 ): number | null {
   const visible = visibleImage(image, settings);
-  const dpiFor = (placed: ImageInfo, widthMm: number, heightMm: number) =>
-    Math.round(Math.min(placed.widthPx / (widthMm / 25.4), placed.heightPx / (heightMm / 25.4)));
+  const bleedMm = activeSourceBleedMm(settings);
+  const dpiFor = (placed: ImageInfo, widthMm: number, heightMm: number) => {
+    const extra = bleedMm > 0 && hasTrimmedBleed(placed, settings) ? 2 * bleedMm : 0;
+    return Math.round(
+      Math.min(
+        placed.widthPx / ((widthMm + extra) / 25.4),
+        placed.heightPx / ((heightMm + extra) / 25.4),
+      ),
+    );
+  };
 
   if (settings.mode === 'template') {
     const slots = settings.template?.slots ?? [];

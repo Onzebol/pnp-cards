@@ -221,6 +221,18 @@
         },
         {
           "type": "h",
+          "text": "Imágenes que ya traen margen de corte"
+        },
+        {
+          "type": "p",
+          "text": "Muchos archivos print and play y los preparados para imprentas online incluyen ya un margen de corte dentro de cada imagen (normalmente 3 mm por lado). Marca «Las imágenes ya traen margen de corte» e indica cuántos milímetros traen: la carta pasa a ser la zona interior sin ese margen, las líneas de corte caen en el borde real y, si fuerzas un tamaño, corresponde a la carta ya recortada. El reverso también descuenta ese margen."
+        },
+        {
+          "type": "p",
+          "text": "Si activas «Margen de corte» en la sección Corte (con cartas separadas o plantilla), alrededor de cada carta se dibuja el margen real de la propia imagen, hasta el ancho que configures. Sin él, o con las cartas pegadas, cada imagen se recorta en su borde real. Si tienes el recorte manual activado, esta opción se desactiva porque el recorte ya define la zona visible."
+        },
+        {
+          "type": "h",
           "text": "Resolución recomendada"
         },
         {
@@ -312,6 +324,10 @@
         {
           "type": "p",
           "text": "El relleno decide qué se ve en la banda: «Color plano» pone el color elegido; «Estirar el borde» repite hacia fuera la última fila y columna de la carta, y «Copiar en espejo» copia el borde de la carta reflejado, como un espejo apoyado en él. Las esquinas se rellenan con su esquina de la carta. Con las cartas en blanco, el margen sigue siendo de color plano."
+        },
+        {
+          "type": "p",
+          "text": "Si en Tamaño de la carta has marcado «Las imágenes ya traen margen de corte», se dibuja el margen real que incluye cada imagen (hasta el ancho configurado, sin pasar del que traen), en lugar de estas bandas. Con las cartas pegadas, se recorta en el borde real."
         },
         {
           "type": "note",

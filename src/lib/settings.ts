@@ -68,6 +68,12 @@ export interface LayoutSettings {
    */
   autoRotate: boolean;
 
+  /**
+   * Margen de corte que ya traen las imágenes (en mm por cada lado, p. ej. 3 mm en archivos de
+   * imprenta). La carta es la zona interior sin ese margen; con el recorte activado no se aplica.
+   */
+  sourceBleed: { enabled: boolean; mm: number };
+
   crop: CropSettings;
 
   cutLines: {
@@ -116,6 +122,7 @@ export const DEFAULT_SETTINGS: LayoutSettings = {
   cardWidthMm: 0,
   cardHeightMm: 0,
   autoRotate: false,
+  sourceBleed: { enabled: false, mm: 3 },
   crop: { enabled: false, widthMm: 0, heightMm: 0, centered: true, x: 0, y: 0 },
   cutLines: { enabled: false, style: 'normal', color: '#000000', widthHundredthsMm: 4 },
   bleed: { enabled: false, mm: 2, color: '#ffffff', fill: 'color' },
@@ -145,6 +152,7 @@ export function mergeSettings(saved: DeepPartial<LayoutSettings> | undefined): L
     backOffsetMm: { ...d.backOffsetMm, ...saved?.backOffsetMm },
     ruler: { ...d.ruler, ...saved?.ruler },
     customPageMm: { ...d.customPageMm, ...saved?.customPageMm },
+    sourceBleed: { ...d.sourceBleed, ...saved?.sourceBleed },
     crop: { ...d.crop, ...saved?.crop },
     cutLines: { ...d.cutLines, ...saved?.cutLines },
     bleed: { ...d.bleed, ...saved?.bleed },
@@ -153,4 +161,10 @@ export function mergeSettings(saved: DeepPartial<LayoutSettings> | undefined): L
       ? normalizeTemplate(saved.template as unknown as Record<string, unknown>, saved.template.id)
       : null,
   };
+}
+
+/** Margen de corte que ya traen las imágenes, en mm, o 0 si está desactivado o manda el recorte. */
+export function activeSourceBleedMm(settings: LayoutSettings): number {
+  if (settings.crop.enabled || !settings.sourceBleed.enabled) return 0;
+  return Math.max(0, settings.sourceBleed.mm);
 }

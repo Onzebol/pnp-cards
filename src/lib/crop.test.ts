@@ -1,5 +1,6 @@
-import { cropRect, imageDrawRect } from './crop';
+import { backCrop, cropRect, imageDrawRect, sourceBleedCrop } from './crop';
 import { DEFAULT_SETTINGS, type CropSettings } from './settings';
+import { mmToPt } from './units';
 
 const image = { widthPx: 822, heightPx: 1122 };
 
@@ -64,5 +65,62 @@ describe('imageDrawRect', () => {
     expect(rect.y).toBeCloseTo(190.16, 6);
     expect(rect.width).toBeCloseTo(197.28, 6);
     expect(rect.height).toBeCloseTo(269.28, 6);
+  });
+});
+
+describe('sourceBleedCrop', () => {
+  it('descuenta la parte de la imagen que corresponde al margen de corte', () => {
+    // 690 × 940 px = 69 × 94 mm con 3 mm de margen por lado → 30 px por borde, carta de 630 × 880 px.
+    const crop = sourceBleedCrop(
+      { widthPx: 690, heightPx: 940 },
+      { width: mmToPt(63), height: mmToPt(88) },
+      mmToPt(3),
+    )!;
+    expect(crop.x).toBeCloseTo(30, 6);
+    expect(crop.y).toBeCloseTo(30, 6);
+    expect(crop.width).toBeCloseTo(630, 6);
+    expect(crop.height).toBeCloseTo(880, 6);
+
+    // Al colocar la carta en su hueco, la imagen entera sobresale exactamente 3 mm por cada lado.
+    const placement = { x: 100, y: 200, width: mmToPt(63), height: mmToPt(88) };
+    const drawn = imageDrawRect(placement, crop, { widthPx: 690, heightPx: 940 });
+    expect(drawn.x).toBeCloseTo(100 - mmToPt(3), 6);
+    expect(drawn.y).toBeCloseTo(200 - mmToPt(3), 6);
+    expect(drawn.width).toBeCloseTo(mmToPt(69), 6);
+    expect(drawn.height).toBeCloseTo(mmToPt(94), 6);
+  });
+
+  it('sin margen devuelve null', () => {
+    expect(
+      sourceBleedCrop({ widthPx: 690, heightPx: 940 }, { width: 100, height: 150 }, 0),
+    ).toBeNull();
+  });
+});
+
+describe('backCrop', () => {
+  it('con margen en las imágenes, ajusta a la forma total y luego descuenta el margen', () => {
+    // Reverso exacto de 69 × 94 mm (690 × 940 px) para una carta de 63 × 88 mm con 3 mm de margen.
+    const crop = backCrop(
+      { widthPx: 690, heightPx: 940 },
+      { width: mmToPt(63), height: mmToPt(88) },
+      mmToPt(3),
+    );
+    expect(crop.x).toBeCloseTo(30, 6);
+    expect(crop.y).toBeCloseTo(30, 6);
+    expect(crop.width).toBeCloseTo(630, 6);
+    expect(crop.height).toBeCloseTo(880, 6);
+  });
+
+  it('si el reverso tiene otra proporción, primero recorta centrado a la forma con margen', () => {
+    // Cuadrado de 940 × 940 px para 63 × 88 mm + 3 mm (forma total 69 : 94 → 690 × 940 en x = 125).
+    const crop = backCrop(
+      { widthPx: 940, heightPx: 940 },
+      { width: mmToPt(63), height: mmToPt(88) },
+      mmToPt(3),
+    );
+    expect(crop.x).toBeCloseTo(155, 6);
+    expect(crop.y).toBeCloseTo(30, 6);
+    expect(crop.width).toBeCloseTo(630, 6);
+    expect(crop.height).toBeCloseTo(880, 6);
   });
 });

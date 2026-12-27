@@ -744,4 +744,151 @@ describe('planDocument', () => {
       expect(planDocument(settings(), [big]).pages[0].cornerRadius).toBe(0);
     });
   });
+
+  describe('con margen de corte ya incluido en las imágenes', () => {
+    // 69 × 94 mm a 254 ppp (690 × 940 px); con 3 mm por lado la carta mide 63 × 88 mm.
+    const bled: CardSpec = {
+      widthPx: 690,
+      heightPx: 940,
+      dpi: { x: 254, y: 254 },
+      blank: false,
+      copies: 1,
+    };
+    const bledWide: CardSpec = {
+      widthPx: 940,
+      heightPx: 690,
+      dpi: { x: 254, y: 254 },
+      blank: false,
+      copies: 1,
+    };
+    const sourceBleed = { enabled: true, mm: 3 };
+
+    it('coloca cada carta y sus líneas de corte en el borde real (63 × 88 mm) y recorta el margen', () => {
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          cutLines: { enabled: true, style: 'full', color: '#000', widthHundredthsMm: 4 },
+        }),
+        [bled],
+      ).pages[0];
+      const [item] = page.items;
+      expect(item.placement.width).toBeCloseTo(mmToPt(63), 6);
+      expect(item.placement.height).toBeCloseTo(mmToPt(88), 6);
+      expect(item.crop).toEqual({
+        x: expect.closeTo(30, 6),
+        y: expect.closeTo(30, 6),
+        width: expect.closeTo(630, 6),
+        height: expect.closeTo(880, 6),
+      });
+      // Las líneas de corte verticales rodean el ancho real de 63 mm.
+      const xs = page.cutLines!.segments.filter((g) => g.x1 === g.x2).map((g) => g.x1);
+      expect(xs[1] - xs[0]).toBeCloseTo(mmToPt(63), 6);
+      expect(page.bleed).toEqual([]);
+    });
+
+    it('con margen de corte activado, usa el de la propia imagen hasta el ancho configurado', () => {
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
+        }),
+        [bled],
+      ).pages[0];
+      expect(page.bleed).toHaveLength(4);
+      expect(page.bleed.every((b) => b.source && b.card === 0)).toBe(true);
+      expect(page.bleed[0].rect.width).toBeCloseTo(mmToPt(2), 6);
+    });
+
+    it('con cartas pegadas recorta en el borde real aunque el margen de corte esté activado', () => {
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          placement: 'together',
+          bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
+        }),
+        [bled],
+      ).pages[0];
+      expect(page.bleed).toEqual([]);
+    });
+
+    it('con la carta girada, el recorte se calcula en el marco de la imagen sin girar', () => {
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          autoRotate: true,
+          forceWidth: true,
+          forceHeight: true,
+          cardWidthMm: 63,
+          cardHeightMm: 88,
+        }),
+        [bledWide],
+      ).pages[0];
+      const [item] = page.items;
+      expect(item.rotation).toBe(270);
+      expect(item.crop).toEqual({
+        x: expect.closeTo(30, 6),
+        y: expect.closeTo(30, 6),
+        width: expect.closeTo(880, 6),
+        height: expect.closeTo(630, 6),
+      });
+    });
+
+    it('descuenta el margen también en los reversos y usa su propio margen en las bandas', () => {
+      const [, back] = planDocument(
+        settings({
+          sourceBleed,
+          backs: { enabled: true, flip: 'long' },
+          bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
+        }),
+        [bled],
+        { widthPx: 690, heightPx: 940 },
+      ).pages;
+      expect(back.items[0].crop).toEqual({
+        x: expect.closeTo(30, 6),
+        y: expect.closeTo(30, 6),
+        width: expect.closeTo(630, 6),
+        height: expect.closeTo(880, 6),
+      });
+      expect(back.bleed).toHaveLength(4);
+      expect(back.bleed.every((b) => b.source && b.card === 0)).toBe(true);
+    });
+
+    it('con plantilla recorta el margen al tamaño del hueco', () => {
+      const template = {
+        id: 't',
+        name: 'Una',
+        pageMm: { width: 210, height: 297 },
+        slots: [{ id: 'a', xMm: 10, yMm: 10, widthMm: 63, heightMm: 88, rotation: 0 as const }],
+      };
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          mode: 'template',
+          template,
+          bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
+        }),
+        [bled],
+      ).pages[0];
+      expect(page.items[0].crop).toEqual({
+        x: expect.closeTo(30, 6),
+        y: expect.closeTo(30, 6),
+        width: expect.closeTo(630, 6),
+        height: expect.closeTo(880, 6),
+      });
+      expect(page.bleed).toHaveLength(4);
+      expect(page.bleed.every((b) => b.source)).toBe(true);
+    });
+
+    it('con el recorte manual activado, manda el recorte y no se aplica el margen de la imagen', () => {
+      const page = planDocument(
+        settings({
+          sourceBleed,
+          crop: { enabled: true, widthMm: 60, heightMm: 80, centered: true, x: 0, y: 0 },
+          bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
+        }),
+        [bled],
+      ).pages[0];
+      expect(page.bleed.every((b) => b.card === null && !b.source)).toBe(true);
+    });
+  });
 });

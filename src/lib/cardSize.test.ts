@@ -50,6 +50,69 @@ describe('cardSize', () => {
     expect(size.width).toBeCloseTo(178.6236, 3);
     expect(size.height).toBeCloseTo(249.4488, 3);
   });
+
+  describe('con margen de corte ya incluido en la imagen', () => {
+    // 69 × 94 mm exactos a 254 ppp (10 px/mm): 690 × 940 px → con 3 mm de margen por lado, 63 × 88 mm.
+    const withBleed = { widthPx: 690, heightPx: 940, dpi: { x: 254, y: 254 } };
+    const sourceBleed = { enabled: true, mm: 3 };
+
+    it('sin forzar, resta el doble del margen al tamaño físico de la imagen', () => {
+      const size = cardSize(withBleed, settings({ sourceBleed }));
+      // 63 mm = 63 · 72 / 25,4 = 178,5827 pt; 88 mm = 88 · 72 / 25,4 = 249,4488 pt.
+      expect(size.width).toBeCloseTo(178.5827, 3);
+      expect(size.height).toBeCloseTo(249.4488, 3);
+    });
+
+    it('forzando ancho y alto, ese tamaño es ya el de la carta sin margen', () => {
+      const size = cardSize(
+        { widthPx: 690, heightPx: 940, dpi: null },
+        settings({
+          sourceBleed,
+          forceWidth: true,
+          forceHeight: true,
+          cardWidthMm: 63,
+          cardHeightMm: 88,
+        }),
+      );
+      expect(size.width).toBeCloseTo(178.5827, 3);
+      expect(size.height).toBeCloseTo(249.4488, 3);
+    });
+
+    it('forzando solo el ancho o solo el alto, conserva la proporción de la imagen entera con margen', () => {
+      // Ancho total 63 + 6 = 69 mm → alto total 69 · 940 / 690 = 94 mm → carta 88 mm.
+      const byWidth = cardSize(
+        { widthPx: 690, heightPx: 940, dpi: null },
+        settings({ sourceBleed, forceWidth: true, cardWidthMm: 63 }),
+      );
+      expect(byWidth.width).toBeCloseTo(178.5827, 3);
+      expect(byWidth.height).toBeCloseTo(249.4488, 3);
+
+      const byHeight = cardSize(
+        { widthPx: 690, heightPx: 940, dpi: null },
+        settings({ sourceBleed, forceHeight: true, cardHeightMm: 88 }),
+      );
+      expect(byHeight.width).toBeCloseTo(178.5827, 3);
+      expect(byHeight.height).toBeCloseTo(249.4488, 3);
+    });
+
+    it('con el recorte activado no descuenta el margen', () => {
+      const size = cardSize(
+        withBleed,
+        settings({ sourceBleed, crop: { ...DEFAULT_SETTINGS.crop, enabled: true } }),
+      );
+      // 69 mm = 195,5906 pt; 94 mm = 266,4567 pt.
+      expect(size.width).toBeCloseTo(195.5906, 3);
+      expect(size.height).toBeCloseTo(266.4567, 3);
+    });
+
+    it('si la imagen no llega al doble del margen, no la deja en cero ni negativa', () => {
+      // 4 × 4 mm a 254 ppp (40 × 40 px) con 3 mm de margen: 2 × 3 = 6 mm > 4 mm.
+      const tiny = { widthPx: 40, heightPx: 40, dpi: { x: 254, y: 254 } };
+      const size = cardSize(tiny, settings({ sourceBleed }));
+      expect(size.width).toBeCloseTo((4 * 72) / 25.4, 4);
+      expect(size.height).toBeCloseTo((4 * 72) / 25.4, 4);
+    });
+  });
 });
 
 describe('rotatedImage', () => {

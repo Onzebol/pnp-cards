@@ -323,6 +323,50 @@ describe('SettingsPanel', () => {
       forceHeight: false,
     });
   });
+
+  it('permite indicar el margen de corte que ya traen las imágenes y actualiza el tamaño', async () => {
+    const user = userEvent.setup();
+    // 690 × 940 px a 254 ppp = 69,0 × 94,0 mm; con 3 mm de margen por lado → 63,0 × 88,0 mm.
+    useCardsStore
+      .getState()
+      .addImages([
+        { ...fakeImage('con-margen.png', { x: 254, y: 254 }), widthPx: 690, heightPx: 940 },
+      ]);
+    render(<SettingsPanel />, { wrapper: MemoryRouter });
+    await user.click(screen.getByText('Tamaño de la carta'));
+    expect(
+      screen.getByText('Según la resolución de la imagen: 69,0 × 94,0 mm'),
+    ).toBeInTheDocument();
+
+    const check = screen.getByLabelText(/Las imágenes ya traen margen de corte/);
+    await user.click(check);
+    expect(useSettingsStore.getState().settings.sourceBleed).toEqual({ enabled: true, mm: 3 });
+    expect(screen.getByLabelText('Margen que traen')).toHaveValue('3');
+    expect(
+      screen.getByText('Según la resolución de la imagen: 63,0 × 88,0 mm'),
+    ).toBeInTheDocument();
+
+    const field = screen.getByLabelText('Margen que traen');
+    await user.clear(field);
+    await user.type(field, '2');
+    expect(useSettingsStore.getState().settings.sourceBleed).toEqual({ enabled: true, mm: 2 });
+    expect(
+      screen.getByText('Según la resolución de la imagen: 65,0 × 90,0 mm'),
+    ).toBeInTheDocument();
+  });
+
+  it('con el recorte activado desactiva el margen incluido en la imagen y muestra una pista', async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().update({
+      sourceBleed: { enabled: true, mm: 3 },
+      crop: { enabled: true, widthMm: 63, heightMm: 88, centered: true, x: 0, y: 0 },
+    });
+    render(<SettingsPanel />, { wrapper: MemoryRouter });
+    await user.click(screen.getByText('Tamaño de la carta'));
+    expect(screen.getByLabelText(/Las imágenes ya traen margen de corte/)).toBeDisabled();
+    expect(screen.getByText(/Desactivado mientras esté activo el recorte/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Margen que traen')).not.toBeInTheDocument();
+  });
 });
 
 describe('CardsPage', () => {
