@@ -747,4 +747,53 @@ describe('buildPdf', () => {
       expect(content.match(/\bDo\b/g)).toHaveLength(2);
     });
   });
+
+  describe('con JPG que ya vienen en CMYK', () => {
+    const cmykAdobe = fixture('card-cmyk-adobe.jpg');
+    const cmykPlain = fixture('card-cmyk.jpg');
+
+    it('un JPG CMYK de Adobe (con APP14) se incrusta tal cual en /DeviceCMYK con /Decode invertido', async () => {
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: DEFAULT_SETTINGS,
+          cards: [
+            {
+              data: new Blob([cmykAdobe]),
+              format: 'jpeg',
+              widthPx: 8,
+              heightPx: 8,
+              dpi: { x: 300, y: 300 },
+              copies: 1,
+            },
+          ],
+        }),
+      );
+      const [stream] = imageStreams(doc);
+      expect(stream.getContents()).toEqual(cmykAdobe);
+      expect(String(stream.dict.get(PDFName.of('ColorSpace')))).toBe('/DeviceCMYK');
+      expect(String(stream.dict.get(PDFName.of('Decode')))).toBe('[ 1 0 1 0 1 0 1 0 ]');
+    });
+
+    it('un JPG CMYK sin cabecera Adobe APP14 se incrusta en /DeviceCMYK sin /Decode (no invierte colores)', async () => {
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: DEFAULT_SETTINGS,
+          cards: [
+            {
+              data: new Blob([cmykPlain]),
+              format: 'jpeg',
+              widthPx: 8,
+              heightPx: 8,
+              dpi: { x: 300, y: 300 },
+              copies: 1,
+            },
+          ],
+        }),
+      );
+      const [stream] = imageStreams(doc);
+      expect(stream.getContents()).toEqual(cmykPlain);
+      expect(String(stream.dict.get(PDFName.of('ColorSpace')))).toBe('/DeviceCMYK');
+      expect(stream.dict.get(PDFName.of('Decode'))).toBeUndefined();
+    });
+  });
 });
