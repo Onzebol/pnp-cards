@@ -1,5 +1,7 @@
 import {
   PDFDocument,
+  PDFName,
+  PDFRawStream,
   StandardFonts,
   appendBezierCurve,
   clip,
@@ -26,6 +28,7 @@ import { roundedRectPath, type PathCommand } from '../lib/corners';
 import { imageDrawRect } from '../lib/crop';
 import type { Dpi } from '../lib/dpi';
 import type { HeaderPlacement } from '../lib/header';
+import { isNonAdobeCmykJpeg } from '../lib/jpeg';
 import { planDocument, type PlannedItem } from '../lib/plan';
 import { RULER_LABEL, rulerCells, type RulerPlacement } from '../lib/ruler';
 import { slotLocalSize, slotMatrix, type Rotation } from '../lib/template';
@@ -225,6 +228,14 @@ export async function buildPdf(
     if (!img) {
       const bytes = new Uint8Array(await source.data.arrayBuffer());
       img = source.format === 'jpeg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+      if (source.format === 'jpeg' && isNonAdobeCmykJpeg(bytes)) {
+        // pdf-lib añade /Decode [1 0 1 0 1 0 1 0] a todo JPEG de 4 canales suponiendo la
+        // convención invertida de Adobe (APP14). Sin esa cabecera, los canales ya van directos
+        // para /DeviceCMYK, así que quitamos /Decode para no invertir los colores.
+        await img.embed();
+        const xObject = doc.context.lookup(img.ref);
+        if (xObject instanceof PDFRawStream) xObject.dict.delete(PDFName.of('Decode'));
+      }
       embedded.set(source, img);
     }
     return img;
