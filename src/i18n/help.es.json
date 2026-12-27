@@ -740,7 +740,10 @@
         {
           "type": "list",
           "items": [
-            "Tabulador hasta el asa de una carta, espacio para cogerla, flechas para moverla y espacio para soltarla. Escape cancela el movimiento."
+            "Tabulador hasta el asa de una carta, espacio para cogerla, flechas para moverla y espacio para soltarla. Escape cancela el movimiento.",
+            "Clic en la casilla de una carta o Ctrl+clic sobre ella: añade o quita esa carta de la selección múltiple.",
+            "Mayús+clic en una carta o su casilla: selecciona todo el rango desde la última carta tocada.",
+            "Ctrl+A: selecciona todas las cartas de la lista. Escape: quita la selección."
           ]
         },
         {

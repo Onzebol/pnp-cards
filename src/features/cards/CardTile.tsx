@@ -1,4 +1,4 @@
-import { memo, useId, useState } from 'react';
+import { memo, useId, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +76,10 @@ export const CardTile = memo(function CardTile({
   total,
   rotation = 0,
   autoRotated = false,
+  selected = false,
+  selecting = false,
+  groupDragging = false,
+  onSelect,
 }: {
   card: CardImage;
   position: number;
@@ -84,8 +88,17 @@ export const CardTile = memo(function CardTile({
   rotation?: Rotation;
   /** Si ese giro se lo da el giro automático. */
   autoRotated?: boolean;
+  /** Si la carta forma parte de la selección múltiple. */
+  selected?: boolean;
+  /** Si hay alguna carta seleccionada (mantiene visibles todas las casillas). */
+  selecting?: boolean;
+  /** Si se están arrastrando varias seleccionadas juntas y esta acompaña al arrastre. */
+  groupDragging?: boolean;
+  /** Alterna la carta (`range = false`) o selecciona un rango hasta ella (`range = true`). */
+  onSelect?: (id: string, range: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const shiftClick = useRef(false);
   const {
     attributes,
     listeners,
@@ -114,9 +127,36 @@ export const CardTile = memo(function CardTile({
       ref={setNodeRef}
       className={styles.tile}
       data-dragging={isDragging || undefined}
+      data-group-dragging={groupDragging || undefined}
+      data-selected={selected || undefined}
+      data-selecting={selecting || undefined}
       data-low={low || undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      onClick={(e) => {
+        if (!onSelect || (!e.ctrlKey && !e.metaKey && !e.shiftKey)) return;
+        const target = e.target as HTMLElement;
+        if (target.closest('input, label, [role="dialog"]')) return;
+        e.preventDefault();
+        onSelect(card.id, e.shiftKey);
+      }}
     >
+      {onSelect ? (
+        <label className={styles.selectCheck} onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={selected}
+            aria-label={t('selection.select', { name })}
+            onClick={(e) => {
+              shiftClick.current = e.shiftKey;
+            }}
+            onChange={() => {
+              const range = shiftClick.current;
+              shiftClick.current = false;
+              onSelect(card.id, range);
+            }}
+          />
+        </label>
+      ) : null}
       <button
         ref={setActivatorNodeRef}
         type="button"

@@ -1,4 +1,5 @@
 import { useCardsStore, totalCards, type CardImage } from './cardsStore';
+import { useUiStore } from './uiStore';
 
 function image(name: string, over: Partial<CardImage> = {}): Omit<CardImage, 'id' | 'copies'> {
   return {
@@ -358,7 +359,7 @@ describe('cardsStore', () => {
   it('deshace la última carta quitada, en su posición', () => {
     store().addImages([image('a.png'), image('b.png'), image('c.png')]);
     store().remove(store().cards[1].id);
-    expect(store().lastRemoved?.card.name).toBe('b.png');
+    expect(store().lastRemoved?.[0].card.name).toBe('b.png');
     store().undoRemove();
     expect(store().cards.map((c) => c.name)).toEqual(['a.png', 'b.png', 'c.png']);
     expect(store().lastRemoved).toBeNull();
@@ -432,5 +433,110 @@ describe('cardsStore', () => {
     );
     store().replaceImage(store().cards[0].id, image('elfo-v2.png'));
     expect(store().cards[0]).toMatchObject({ name: 'elfo-v2.png', path: 'elfo-v2.png' });
+  });
+
+  describe('acciones con varias cartas seleccionadas', () => {
+    it('setCopiesMany fija las copias de todas las elegidas (mínimo 1)', () => {
+      store().addImages([image('a.png'), image('b x2.png'), image('c x4.png')]);
+      const [a, , c] = store().cards;
+      store().setCopiesMany([a.id, c.id], 5);
+      expect(store().cards.map((x) => x.copies)).toEqual([5, 2, 5]);
+      store().setCopiesMany([a.id], 0);
+      expect(store().cards[0].copies).toBe(1);
+    });
+
+    it('adjustCopiesMany suma y resta copias a cada carta elegida sin bajar de 1', () => {
+      store().addImages([image('a.png'), image('b x3.png'), image('c x2.png')]);
+      const [a, b] = store().cards;
+      store().adjustCopiesMany([a.id, b.id], 1);
+      expect(store().cards.map((x) => x.copies)).toEqual([2, 4, 2]);
+      store().adjustCopiesMany([a.id, b.id], -5);
+      expect(store().cards.map((x) => x.copies)).toEqual([1, 1, 2]);
+    });
+
+    it('moveMany mueve las seleccionadas al principio o al final conservando su orden', () => {
+      store().addImages([image('a.png'), image('b.png'), image('c.png'), image('d.png')]);
+      const [, b, , d] = store().cards;
+      store().moveMany([d.id, b.id], 'start');
+      expect(store().cards.map((x) => x.name)).toEqual(['b.png', 'd.png', 'a.png', 'c.png']);
+
+      store().moveMany([b.id, d.id], 'end');
+      expect(store().cards.map((x) => x.name)).toEqual(['a.png', 'c.png', 'b.png', 'd.png']);
+    });
+
+    it('moveMany al arrastrar inserta el grupo junto en el destino, en ambos sentidos', () => {
+      store().addImages([
+        image('a.png'),
+        image('b.png'),
+        image('c.png'),
+        image('d.png'),
+        image('e.png'),
+      ]);
+      const [a, b, c, d, e] = store().cards;
+      // Arrastrar hacia delante: [a, c] sobre d → [b, d, a, c, e].
+      store().moveMany([a.id, c.id], d.id, a.id);
+      expect(store().cards.map((x) => x.name)).toEqual([
+        'b.png',
+        'd.png',
+        'a.png',
+        'c.png',
+        'e.png',
+      ]);
+
+      // Arrastrar hacia atrás: [c, e] sobre b → [c, e, b, d, a].
+      store().moveMany([c.id, e.id], b.id, e.id);
+      expect(store().cards.map((x) => x.name)).toEqual([
+        'c.png',
+        'e.png',
+        'b.png',
+        'd.png',
+        'a.png',
+      ]);
+    });
+
+    it('removeMany quita todas a la vez, limpia la selección y deja deshacer todas en su sitio', () => {
+      const revoke = vi.fn();
+      URL.revokeObjectURL = revoke;
+      store().addImages([
+        image('a.png'),
+        image('b.png', { thumbUrl: 'blob:b' }),
+        image('c.png'),
+        image('d.png', { thumbUrl: 'blob:d' }),
+        image('e.png'),
+      ]);
+      const [, b, , d] = store().cards;
+      const back = store().addBack(image('trasera.png', { thumbUrl: 'blob:t' }));
+      store().setOwnBack(b.id, back);
+      useUiStore.getState().selectAll([b.id, d.id]);
+
+      store().removeMany([b.id, d.id]);
+      expect(store().cards.map((x) => x.name)).toEqual(['a.png', 'c.png', 'e.png']);
+      expect(useUiStore.getState().selectedIds).toEqual([]);
+      // Conserva miniaturas y reverso propio mientras se pueda deshacer.
+      expect(revoke).not.toHaveBeenCalled();
+      expect(store().backs).toHaveLength(1);
+
+      store().undoRemove();
+      expect(store().cards.map((x) => x.name)).toEqual([
+        'a.png',
+        'b.png',
+        'c.png',
+        'd.png',
+        'e.png',
+      ]);
+      expect(store().cards[1].backId).toBe(back);
+      expect(store().lastRemoved).toBeNull();
+    });
+
+    it('al abrir un proyecto o empezar uno nuevo se limpia la selección', () => {
+      store().addImages([image('a.png'), image('b.png')]);
+      useUiStore.getState().selectAll(store().cards.map((c) => c.id));
+      store().load('Otro', [{ ...image('c.png'), copies: 1 }], null);
+      expect(useUiStore.getState().selectedIds).toEqual([]);
+
+      useUiStore.getState().selectAll(store().cards.map((c) => c.id));
+      store().reset();
+      expect(useUiStore.getState().selectedIds).toEqual([]);
+    });
   });
 });
