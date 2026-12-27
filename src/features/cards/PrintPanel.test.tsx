@@ -4,7 +4,12 @@ import i18n from '../../i18n';
 import { DEFAULT_SETTINGS } from '../../lib/settings';
 import { useCardsStore, type NewImage } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { TaskError, type TaskOptions, type GeneratePdf } from '../../workers/pdfClient';
+import {
+  TaskError,
+  type ExportImages,
+  type GeneratePdf,
+  type TaskOptions,
+} from '../../workers/pdfClient';
 import { PrintPanel } from './PrintPanel';
 
 const image: NewImage = {
@@ -258,5 +263,62 @@ describe('PrintPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Generar PDF' }));
     await gen.fail(new TaskError('fold-no-fit', 'fold-no-fit'));
     expect(screen.getByRole('alert')).toHaveTextContent('No cabe ninguna carta en media página');
+  });
+
+  describe('exportar imágenes en un zip', () => {
+    it('desactiva el botón sin cartas con imagen y permite exportar en modo repetir o con " xN"', async () => {
+      const user = userEvent.setup();
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const exporter = vi.fn<ExportImages>(async (_items, opts) => {
+        opts?.onProgress?.(2, 2);
+        return new Uint8Array([1, 2, 3, 4]);
+      });
+      useCardsStore.getState().addBlank();
+      const { rerender } = render(<PrintPanel exportImages={exporter} />);
+      expect(screen.getByRole('button', { name: 'Exportar imágenes' })).toBeDisabled();
+
+      useCardsStore.getState().addImages([{ ...image, name: 'dragon x3.png' }]);
+      useCardsStore.getState().setBack({ ...image, name: 'dorso.png' });
+      rerender(<PrintPanel exportImages={exporter} />);
+
+      await user.click(screen.getByRole('button', { name: 'Exportar imágenes' }));
+      expect(
+        screen.getByText('Se guardarán 3 imágenes y 1 reverso en el zip, en el orden de la lista.'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByLabelText(/Indicar las copias en el nombre/));
+      expect(
+        screen.getByText('Se guardarán 1 imagen y 1 reverso en el zip, en el orden de la lista.'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Descargar zip' }));
+      expect(exporter).toHaveBeenCalledTimes(1);
+      const [items] = exporter.mock.calls[0];
+      expect(items.map((i) => [i.fileNames, i.crop])).toEqual([
+        [['001_dragon x3.png'], null],
+        [['__reverso.png'], null],
+      ]);
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/ZIP listo: 2 archivos/)).toBeInTheDocument();
+    });
+
+    it('envía el recorte solo cuando está activado y marcado', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const exporter = vi.fn<ExportImages>(async () => new Uint8Array([1, 2]));
+      useSettingsStore.getState().update({
+        crop: { enabled: true, widthMm: 60, heightMm: 80, centered: true, x: 0, y: 0 },
+      });
+      useCardsStore.getState().addImages([image]);
+      render(<PrintPanel exportImages={exporter} />);
+
+      await user.click(screen.getByRole('button', { name: 'Exportar imágenes' }));
+      await user.click(screen.getByRole('button', { name: 'Descargar zip' }));
+      expect(exporter.mock.calls[0][0][0].crop).not.toBeNull();
+
+      await user.click(screen.getByLabelText(/Aplicar el recorte/));
+      await user.click(screen.getByRole('button', { name: 'Descargar zip' }));
+      expect(exporter.mock.calls[1][0][0].crop).toBeNull();
+    });
   });
 });

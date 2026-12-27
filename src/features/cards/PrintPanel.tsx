@@ -18,10 +18,13 @@ import {
 } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import {
+  exportImages as defaultExportImages,
   generatePdf as defaultGeneratePdf,
   TaskError,
+  type ExportImages,
   type GeneratePdf,
 } from '../../workers/pdfClient';
+import { ExportImagesDialog } from './ExportImagesDialog';
 import { PagePreview } from './PagePreview';
 import { rotationsOf } from './rotations';
 import styles from './CardsPage.module.css';
@@ -35,7 +38,13 @@ type Status =
 
 type NewBackLike = Pick<BackImage, 'format' | 'widthPx' | 'heightPx'> & { blob: Blob };
 
-export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?: GeneratePdf }) {
+export function PrintPanel({
+  generatePdf = defaultGeneratePdf,
+  exportImages = defaultExportImages,
+}: {
+  generatePdf?: GeneratePdf;
+  exportImages?: ExportImages;
+}) {
   const { t, i18n } = useTranslation();
   const allCards = useCardsStore((s) => s.cards);
   const back = printableBack(useCardsStore((s) => s.back));
@@ -43,8 +52,10 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
   const settings = useSettingsStore((s) => s.settings);
   const cards = useMemo(() => printableCards(allCards), [allCards]);
   const total = totalCards(cards);
+  const hasExportableImages = cards.some((c) => c.blob !== null && c.copies > 0);
   const foldMode = isFoldBacks(settings);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [exportOpen, setExportOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pages = useMemo(() => {
     if (total === 0) return 0;
@@ -254,25 +265,40 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
           <span className={styles.pages}>
             {pages > 0 ? t('cards.pages', { count: pages }) : null}
           </span>
-          {running ? (
+          <div className={styles.printActions}>
             <button
               type="button"
-              className={styles.cancel}
-              onClick={() => abortRef.current?.abort()}
+              className={styles.exportButton}
+              disabled={!hasExportableImages || running}
+              onClick={() => setExportOpen(true)}
             >
-              {t('cards.cancel')}
+              {t('cards.exportImages')}
             </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.generate}
-              disabled={total === 0}
-              onClick={() => void generate()}
-            >
-              {t('cards.generate')}
-            </button>
-          )}
+            {running ? (
+              <button
+                type="button"
+                className={styles.cancel}
+                onClick={() => abortRef.current?.abort()}
+              >
+                {t('cards.cancel')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.generate}
+                disabled={total === 0}
+                onClick={() => void generate()}
+              >
+                {t('cards.generate')}
+              </button>
+            )}
+          </div>
         </div>
+        <ExportImagesDialog
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          exportImages={exportImages}
+        />
         <p className={styles.printNote}>
           <Trans i18nKey="cards.printNote" components={{ strong: <strong /> }} />
         </p>

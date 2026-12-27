@@ -27,7 +27,12 @@
           "type": "p",
           "text": "To carry on another day, save the project: it remembers the card list and the settings."
         },
-        { "type": "link", "topic": "projects", "label": "Saving and opening projects" }
+        { "type": "link", "topic": "projects", "label": "Saving and opening projects" },
+        { "type": "h", "text": "Exporting images in a zip" },
+        {
+          "type": "p",
+          "text": "If a print shop or another tool asks for individual images instead of a PDF, press “Export images” next to “Create PDF”. It downloads a zip with the cards numbered in list order (001_dragon.jpg, 002_mage.png…), either repeating each copy or indicating copies in the file name (“ x3”). If cropping is on you can apply it on export; otherwise the original files are included without re-encoding. You can also include the common back and any own backs; blank cards are skipped."
+        }
       ]
     },
     "print-real-size": {
