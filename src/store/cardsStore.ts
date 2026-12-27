@@ -3,6 +3,7 @@ import type { Dpi } from '../lib/dpi';
 import { pairBacks } from '../lib/backMatch';
 import { parseCopies } from '../lib/filename';
 import type { Rotation } from '../lib/template';
+import { useUiStore } from './uiStore';
 
 export type ImageFormat = 'jpeg' | 'png';
 
@@ -73,6 +74,12 @@ export interface ImageFolder {
   handle: FileSystemDirectoryHandle | null;
 }
 
+/** Carta quitada con su posición original, para devolverla al deshacer. */
+export interface RemovedCard {
+  card: CardImage;
+  index: number;
+}
+
 interface CardsState {
   /** Nombre del proyecto ('' = sin nombre). */
   name: string;
@@ -85,8 +92,8 @@ interface CardsState {
    * cuando ya no los usa ninguna carta.
    */
   backs: BackImage[];
-  /** Última carta quitada, para poder deshacerlo. */
-  lastRemoved: { card: CardImage; index: number } | null;
+  /** Últimas cartas quitadas (una o varias a la vez), para poder deshacerlo. */
+  lastRemoved: RemovedCard[] | null;
   /** Último emparejamiento de reversos por nombre, mientras se pueda deshacer. */
   lastPairing: LastPairing | null;
   addImages: (images: NewImage[]) => void;
@@ -112,6 +119,10 @@ interface CardsState {
   cardsToBacks: () => number;
   addBlank: () => void;
   setCopies: (id: string, copies: number) => void;
+  /** Fija las copias de varias cartas a la vez (mínimo 1). */
+  setCopiesMany: (ids: string[], copies: number) => void;
+  /** Suma o resta `delta` copias a cada carta indicada (mínimo 1). */
+  adjustCopiesMany: (ids: string[], delta: number) => void;
   /** Marca la carta sin reverso (y le quita el propio) o la devuelve al reverso común. */
   setNoBack: (id: string, noBack: boolean) => void;
   /** Añade la imagen de un reverso propio y devuelve su id, para asignarlo a las cartas. */
@@ -124,10 +135,17 @@ interface CardsState {
   setRotation: (id: string, rotation: Rotation) => void;
   setBack: (back: NewImage | null) => void;
   remove: (id: string) => void;
+  /** Quita varias cartas a la vez; `undoRemove` las devuelve todas a su sitio. */
+  removeMany: (ids: string[]) => void;
   /** Pone la imagen encontrada en una carta que faltaba, con sus mismas copias. */
   replaceImage: (id: string, image: NewImage) => void;
   undoRemove: () => void;
   move: (id: string, overId: string) => void;
+  /**
+   * Mueve varias cartas juntas conservando su orden relativo: al principio (`'start'`), al final
+   * (`'end'`) o al hueco de otra carta (`overId`), con `activeId` indicando cuál se arrastró.
+   */
+  moveMany: (ids: string[], target: 'start' | 'end' | string, activeId?: string) => void;
   clear: () => void;
   setName: (name: string) => void;
   setFolder: (folder: ImageFolder | null) => void;
@@ -175,9 +193,13 @@ const revoke = (image: { thumbUrl: string | null }) => {
   if (image.thumbUrl) URL.revokeObjectURL(image.thumbUrl);
 };
 
+const revokeRemoved = (removed: CardsState['lastRemoved']) => {
+  removed?.forEach((r) => revoke(r.card));
+};
+
 const revokeAll = (s: CardsState) => {
   s.cards.forEach(revoke);
-  if (s.lastRemoved) revoke(s.lastRemoved.card);
+  revokeRemoved(s.lastRemoved);
   if (s.back) revoke(s.back);
   s.backs.forEach(revoke);
 };
@@ -212,7 +234,7 @@ function keepUsedBacks(
   lastRemoved: CardsState['lastRemoved'],
 ): BackImage[] {
   const used = new Set(cards.map((c) => c.backId));
-  if (lastRemoved) used.add(lastRemoved.card.backId);
+  lastRemoved?.forEach((r) => used.add(r.card.backId));
   const kept = backs.filter((b) => used.has(b.id));
   if (kept.length === backs.length) return backs;
   backs.filter((b) => !used.has(b.id)).forEach(revoke);
@@ -342,6 +364,27 @@ export const useCardsStore = create<CardsState>()((set) => ({
       ),
     })),
 
+  setCopiesMany: (ids, copies) =>
+    set((s) => {
+      if (ids.length === 0) return s;
+      const picked = new Set(ids);
+      const value = Math.max(1, Math.floor(copies) || 1);
+      return {
+        cards: s.cards.map((c) => (picked.has(c.id) ? { ...c, copies: value } : c)),
+      };
+    }),
+
+  adjustCopiesMany: (ids, delta) =>
+    set((s) => {
+      if (ids.length === 0 || delta === 0) return s;
+      const picked = new Set(ids);
+      return {
+        cards: s.cards.map((c) =>
+          picked.has(c.id) ? { ...c, copies: Math.max(1, c.copies + delta) } : c,
+        ),
+      };
+    }),
+
   setNoBack: (id, noBack) =>
     set((s) => {
       const cards = s.cards.map((c) => {
@@ -394,10 +437,8 @@ export const useCardsStore = create<CardsState>()((set) => ({
         const at = lastUser ? cards.findIndex((c) => c.id === lastUser.id) + 1 : cards.length;
         cards.splice(at, 0, toCard(image));
       }
-      const lastRemoved = s.lastRemoved && {
-        ...s.lastRemoved,
-        card: withoutOwnBack(s.lastRemoved.card),
-      };
+      const lastRemoved =
+        s.lastRemoved && s.lastRemoved.map((r) => ({ ...r, card: withoutOwnBack(r.card) }));
       return { ...dropPairing(s), cards, backs: [], lastRemoved };
     }),
 
@@ -453,21 +494,45 @@ export const useCardsStore = create<CardsState>()((set) => ({
       }),
     })),
 
-  remove: (id) =>
+  remove: (id) => {
+    useUiStore.getState().clearSelection();
     set((s) => {
       const index = s.cards.findIndex((c) => c.id === id);
       if (index === -1) return s;
       // La miniatura de la carta quitada se conserva hasta que ya no se pueda deshacer.
-      if (s.lastRemoved) revoke(s.lastRemoved.card);
+      revokeRemoved(s.lastRemoved);
       const cards = s.cards.filter((c) => c.id !== id);
-      const lastRemoved = { card: s.cards[index], index };
+      const lastRemoved: RemovedCard[] = [{ card: s.cards[index], index }];
       return {
         ...dropPairing(s),
         cards,
         lastRemoved,
         backs: keepUsedBacks(s.backs, cards, lastRemoved),
       };
-    }),
+    });
+  },
+
+  removeMany: (ids) => {
+    if (ids.length === 0) return;
+    useUiStore.getState().clearSelection();
+    set((s) => {
+      const picked = new Set(ids);
+      const removed: RemovedCard[] = [];
+      const cards: CardImage[] = [];
+      s.cards.forEach((card, index) => {
+        if (picked.has(card.id)) removed.push({ card, index });
+        else cards.push(card);
+      });
+      if (removed.length === 0) return s;
+      revokeRemoved(s.lastRemoved);
+      return {
+        ...dropPairing(s),
+        cards,
+        lastRemoved: removed,
+        backs: keepUsedBacks(s.backs, cards, removed),
+      };
+    });
+  },
 
   replaceImage: (id, image) =>
     set((s) => ({
@@ -484,10 +549,12 @@ export const useCardsStore = create<CardsState>()((set) => ({
 
   undoRemove: () =>
     set((s) => {
-      if (!s.lastRemoved) return s;
-      const { card, index } = s.lastRemoved;
+      if (!s.lastRemoved || s.lastRemoved.length === 0) return s;
       const cards = [...s.cards];
-      cards.splice(Math.min(index, cards.length), 0, card);
+      // Al insertar en orden ascendente de índice original, cada carta vuelve a su sitio exacto.
+      for (const { card, index } of s.lastRemoved) {
+        cards.splice(Math.min(index, cards.length), 0, card);
+      }
       return { cards, lastRemoved: null };
     }),
 
@@ -502,17 +569,41 @@ export const useCardsStore = create<CardsState>()((set) => ({
       return { ...dropPairing(s), cards };
     }),
 
-  clear: () =>
+  moveMany: (ids, target, activeId) =>
+    set((s) => {
+      const picked = new Set(ids);
+      const moving = s.cards.filter((c) => picked.has(c.id));
+      if (moving.length === 0) return s;
+      const rest = s.cards.filter((c) => !picked.has(c.id));
+      if (target === 'start') return { ...dropPairing(s), cards: [...moving, ...rest] };
+      if (target === 'end') return { ...dropPairing(s), cards: [...rest, ...moving] };
+      const origOver = s.cards.findIndex((c) => c.id === target);
+      if (origOver === -1) return s;
+      const origActive = activeId
+        ? s.cards.findIndex((c) => c.id === activeId)
+        : s.cards.findIndex((c) => picked.has(c.id));
+      const before = s.cards.slice(0, origOver).filter((c) => !picked.has(c.id)).length;
+      const forward = !picked.has(target) && origActive !== -1 && origOver > origActive;
+      const insertAt = before + (forward ? 1 : 0);
+      const cards = [...rest];
+      cards.splice(insertAt, 0, ...moving);
+      return { ...dropPairing(s), cards };
+    }),
+
+  clear: () => {
+    useUiStore.getState().clearSelection();
     set((s) => {
       revokeAll(s);
       return { ...dropPairing(s), cards: [], backs: [], lastRemoved: null };
-    }),
+    });
+  },
 
   setName: (name) => set({ name }),
 
   setFolder: (folder) => set({ folder }),
 
-  load: (name, cards, folder, back = null, backs = []) =>
+  load: (name, cards, folder, back = null, backs = []) => {
+    useUiStore.getState().clearSelection();
     set((s) => {
       revokeAll(s);
       return {
@@ -524,9 +615,11 @@ export const useCardsStore = create<CardsState>()((set) => ({
         lastRemoved: null,
         ...dropPairing(s),
       };
-    }),
+    });
+  },
 
-  reset: () =>
+  reset: () => {
+    useUiStore.getState().clearSelection();
     set((s) => {
       revokeAll(s);
       return {
@@ -538,5 +631,6 @@ export const useCardsStore = create<CardsState>()((set) => ({
         backs: [],
         lastRemoved: null,
       };
-    }),
+    });
+  },
 }));

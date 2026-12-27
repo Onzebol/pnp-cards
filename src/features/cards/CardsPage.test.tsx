@@ -205,6 +205,94 @@ describe('CardTray', () => {
     await user.upload(screen.getByTestId('file-input'), [file('roto.png')]);
     expect(await screen.findByRole('alert')).toHaveTextContent('roto.png');
   });
+
+  describe('selección múltiple', () => {
+    it('selecciona con casilla y Mayús+clic, cambia copias, mueve y quita con deshacer', async () => {
+      const user = userEvent.setup();
+      useCardsStore
+        .getState()
+        .addImages([
+          fakeImage('a.png'),
+          fakeImage('b.png'),
+          fakeImage('c.png'),
+          fakeImage('d.png'),
+        ]);
+      render(<CardTray />, { wrapper: MemoryRouter });
+
+      await user.click(screen.getByRole('checkbox', { name: 'Seleccionar b.png' }));
+      await user.keyboard('{Shift>}');
+      await user.click(screen.getByRole('checkbox', { name: 'Seleccionar d.png' }));
+      await user.keyboard('{/Shift}');
+
+      const bar = screen.getByRole('region', { name: 'Acciones sobre las cartas seleccionadas' });
+      expect(bar).toHaveTextContent('3 seleccionadas');
+
+      // Cambiar copias en lote: poner 3 a todas y sumar 1.
+      const copies = within(bar).getByLabelText('Copias de las cartas seleccionadas');
+      await user.clear(copies);
+      await user.type(copies, '3');
+      expect(useCardsStore.getState().cards.map((c) => c.copies)).toEqual([1, 3, 3, 3]);
+      await user.click(
+        within(bar).getByRole('button', { name: 'Añadir una copia a las seleccionadas' }),
+      );
+      expect(useCardsStore.getState().cards.map((c) => c.copies)).toEqual([1, 4, 4, 4]);
+
+      // Mover al principio y al final.
+      await user.click(within(bar).getByRole('button', { name: 'Mover al principio' }));
+      expect(useCardsStore.getState().cards.map((c) => c.name)).toEqual([
+        'b.png',
+        'c.png',
+        'd.png',
+        'a.png',
+      ]);
+      await user.click(within(bar).getByRole('button', { name: 'Mover al final' }));
+      expect(useCardsStore.getState().cards.map((c) => c.name)).toEqual([
+        'a.png',
+        'b.png',
+        'c.png',
+        'd.png',
+      ]);
+
+      // Quitar todas las seleccionadas de golpe y deshacer.
+      await user.click(within(bar).getByRole('button', { name: 'Quitar' }));
+      expect(useCardsStore.getState().cards.map((c) => c.name)).toEqual(['a.png']);
+      expect(screen.getByText('Has quitado 3 cartas.')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', { name: 'Acciones sobre las cartas seleccionadas' }),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Deshacer' }));
+      expect(useCardsStore.getState().cards.map((c) => c.name)).toEqual([
+        'a.png',
+        'b.png',
+        'c.png',
+        'd.png',
+      ]);
+    });
+
+    it('Ctrl+A selecciona todas, Esc limpia y no interfiere con los campos de texto', async () => {
+      const user = userEvent.setup();
+      useCardsStore.getState().addImages([fakeImage('a.png'), fakeImage('b.png')]);
+      render(<CardTray />, { wrapper: MemoryRouter });
+
+      // Con el foco en un campo de texto, Ctrl+A no selecciona las cartas.
+      await user.click(screen.getByLabelText('Copias de a.png'));
+      await user.keyboard('{Control>}a{/Control}');
+      expect(
+        screen.queryByRole('region', { name: 'Acciones sobre las cartas seleccionadas' }),
+      ).not.toBeInTheDocument();
+
+      // Fuera de campos de texto, Ctrl+A selecciona todas y Esc limpia.
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.keyboard('{Control>}a{/Control}');
+      expect(screen.getByText('2 seleccionadas')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(
+        screen.queryByRole('region', { name: 'Acciones sobre las cartas seleccionadas' }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('SettingsPanel', () => {

@@ -1,13 +1,15 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -23,15 +25,29 @@ import { track } from '../../analytics/track';
 import { isProjectFile } from '../../project/useProjectActions';
 import { totalCards, useCardsStore, type PairingResult } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useUiStore } from '../../store/uiStore';
 import { IMAGE_ACCEPT } from '../../lib/imageFormat';
 import { CardTile } from './CardTile';
 import { OwnBacks } from './OwnBacks';
+import { SelectionBar } from './SelectionBar';
 import { setBacksEnabled } from './backsToggle';
 import { autoRotatedOf, rotationsOf } from './rotations';
 import { loadImages as defaultLoadImages, looseFiles, type LoadResult } from './loadImages';
 import styles from './CardTray.module.css';
 
 const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
+
+/** Si el foco está en un campo de texto, para que Ctrl+A y Esc no interfieran con la escritura. */
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
+  if (target.tagName === 'INPUT') {
+    const type = (target as HTMLInputElement).type;
+    return type !== 'checkbox' && type !== 'radio' && type !== 'button' && type !== 'submit';
+  }
+  return false;
+}
 
 /** Aviso de lo emparejado por nombre: los reversos propios, el común y si se han activado. */
 function pairingText(t: TFunction, paired: PairingResult, enabledBacks: boolean) {
@@ -67,6 +83,15 @@ export function CardTray({
   const rotations = useMemo(() => rotationsOf(settings, cards), [settings, cards]);
   const autoRotated = useMemo(() => autoRotatedOf(settings, cards), [settings, cards]);
   const lastRemoved = useCardsStore((s) => s.lastRemoved);
+  const selectedIds = useUiStore((s) => s.selectedIds);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedCards = useMemo(
+    () => cards.filter((c) => selectedSet.has(c.id)),
+    [cards, selectedSet],
+  );
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const multiDragging =
+    draggingId !== null && selectedSet.has(draggingId) && selectedCards.length > 1;
   const missingCount = cards.filter((c) => c.missing).length;
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(0);
@@ -114,9 +139,50 @@ export function CardTray({
     await add(picked.files);
   }
 
+  // Atajos de selección: Ctrl+A selecciona todas las cartas; Esc quita la selección.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTextField(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
+        const list = useCardsStore.getState().cards;
+        if (list.length === 0) return;
+        e.preventDefault();
+        useUiStore.getState().selectAll(list.map((c) => c.id));
+      } else if (e.key === 'Escape' && useUiStore.getState().selectedIds.length > 0) {
+        useUiStore.getState().clearSelection();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleSelect = useCallback((id: string, range: boolean) => {
+    const ui = useUiStore.getState();
+    if (range) {
+      ui.selectRange(
+        id,
+        useCardsStore.getState().cards.map((c) => c.id),
+      );
+    } else {
+      ui.toggleSelect(id);
+    }
+  }, []);
+
+  function onDragStart({ active }: DragStartEvent) {
+    setDraggingId(String(active.id));
+  }
+
   function onDragEnd({ active, over }: DragEndEvent) {
-    if (over && active.id !== over.id) {
-      useCardsStore.getState().move(String(active.id), String(over.id));
+    setDraggingId(null);
+    if (!over || active.id === over.id) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    const picked = useUiStore.getState().selectedIds;
+    if (picked.includes(activeId) && picked.length > 1) {
+      useCardsStore.getState().moveMany(picked, overId, activeId);
+    } else {
+      useCardsStore.getState().move(activeId, overId);
     }
   }
 
@@ -227,7 +293,9 @@ export function CardTray({
       ) : null}
       {lastRemoved ? (
         <p className={styles.undo} role="status">
-          {t('cards.removed', { name: lastRemoved.card.name || t('cards.blankName') })}
+          {lastRemoved.length === 1
+            ? t('cards.removed', { name: lastRemoved[0].card.name || t('cards.blankName') })
+            : t('cards.removedMany', { count: lastRemoved.length })}
           <button
             type="button"
             className={styles.link}
@@ -256,6 +324,7 @@ export function CardTray({
       ) : null}
 
       <OwnBacks />
+      <SelectionBar selected={selectedCards} allIds={cards.map((c) => c.id)} />
       {cards.length === 0 ? (
         <div className={styles.empty}>
           <p>{t('cards.empty')}</p>
@@ -266,7 +335,13 @@ export function CardTray({
           </p>
         </div>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={onDragStart}
+          onDragCancel={() => setDraggingId(null)}
+          onDragEnd={onDragEnd}
+        >
           <SortableContext items={cards.map((c) => c.id)} strategy={rectSortingStrategy}>
             <ul className={styles.grid}>
               {cards.map((card, i) => (
@@ -277,10 +352,23 @@ export function CardTray({
                   total={cards.length}
                   rotation={rotations[i]}
                   autoRotated={autoRotated[i]}
+                  selected={selectedSet.has(card.id)}
+                  selecting={selectedCards.length > 0}
+                  groupDragging={
+                    multiDragging && selectedSet.has(card.id) && card.id !== draggingId
+                  }
+                  onSelect={handleSelect}
                 />
               ))}
             </ul>
           </SortableContext>
+          <DragOverlay>
+            {multiDragging ? (
+              <div className={styles.dragStack}>
+                {t('cards.dragMany', { count: selectedCards.length })}
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
       )}
 

@@ -559,7 +559,10 @@
         {
           "type": "list",
           "items": [
-            "Tab to a card’s handle, Space to pick it up, arrow keys to move it and Space to drop it. Escape cancels the move."
+            "Tab to a card’s handle, Space to pick it up, arrow keys to move it and Space to drop it. Escape cancels the move.",
+            "Click a card’s checkbox or Ctrl+click on it: add or remove that card from the selection.",
+            "Shift+click on a card or its checkbox: select the range from the last touched card.",
+            "Ctrl+A: select every card in the list. Escape: clear the selection."
           ]
         },
         { "type": "h", "text": "Crop and split area" },
