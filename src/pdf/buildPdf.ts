@@ -30,6 +30,7 @@ import { planDocument, type PlannedItem } from '../lib/plan';
 import { RULER_LABEL, rulerCells, type RulerPlacement } from '../lib/ruler';
 import { slotLocalSize, slotMatrix, type Rotation } from '../lib/template';
 import { INK_SAVER_LIGHTEN, type LayoutSettings } from '../lib/settings';
+import { mmToPt } from '../lib/units';
 
 export interface PdfCard {
   /** null en una imagen en blanco. */
@@ -240,8 +241,10 @@ export async function buildPdf(
 
   for (const planned of plan.pages) {
     const page: PDFPage = doc.addPage([planned.size.width, planned.size.height]);
-    // En una página de reversos, cada hueco lleva la imagen del reverso con su propio recorte.
-    const isBack = planned.side === 'back';
+    // En una página de reversos (o en la mitad de reversos de una página para doblar), el hueco
+    // lleva la imagen del reverso con su propio recorte.
+    const isBackPage = planned.side === 'back';
+    const isBackItem = (item: PlannedItem) => isBackPage || item.isBack === true;
 
     // El margen de corte va debajo de las cartas: color plano, o la propia carta copiada en
     // cada banda (recortada a la banda y transformada para que su borde la rellene).
@@ -252,7 +255,7 @@ export async function buildPdf(
         page.drawRectangle({ ...band.rect, color: bleedColor });
         continue;
       }
-      const source = isBack ? backImage(item) : cards[item.card];
+      const source = isBackItem(item) ? backImage(item) : cards[item.card];
       const img = await image(source);
       if (!img) {
         page.drawRectangle({ ...band.rect, color: bleedColor });
@@ -285,7 +288,8 @@ export async function buildPdf(
     const drawn: Rect[] = [];
     for (const item of planned.items) {
       const { card, placement, crop, rotation } = item;
-      const source = isBack ? backImage(item) : cards[card];
+      const itemIsBack = isBackItem(item);
+      const source = itemIsBack ? backImage(item) : cards[card];
       const img = await image(source);
       if (img) drawn.push(placement);
       if (img && rotation !== undefined) {
@@ -311,7 +315,7 @@ export async function buildPdf(
       } else if (img) {
         page.drawImage(img, placement);
       }
-      if (isBack) continue;
+      if (itemIsBack) continue;
       done += 1;
       onProgress?.(done, plan.total);
     }
@@ -335,6 +339,16 @@ export async function buildPdf(
           color: lineColor,
         });
       }
+    }
+    if (planned.foldLine) {
+      const thickness = Math.max(mmToPt(settings.cutLines.widthHundredthsMm / 100), 0.4);
+      page.drawLine({
+        start: { x: planned.foldLine.x1, y: planned.foldLine.y1 },
+        end: { x: planned.foldLine.x2, y: planned.foldLine.y2 },
+        thickness,
+        color: lineColor,
+        dashArray: [5, 3],
+      });
     }
   }
 

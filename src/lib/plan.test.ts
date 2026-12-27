@@ -114,7 +114,7 @@ describe('planDocument', () => {
 
     it('en los reversos, las bandas apuntan al reverso de su hueco', () => {
       const back = planDocument(
-        settings({ ...s, backs: { enabled: true, flip: 'long' } }),
+        settings({ ...s, backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } }),
         [{ ...big, copies: 2 }],
         { widthPx: 1000, heightPx: 1000 },
       ).pages[1];
@@ -160,8 +160,8 @@ describe('planDocument', () => {
   });
 
   describe('con reversos', () => {
-    const long = settings({ backs: { enabled: true, flip: 'long' } });
-    const short = settings({ backs: { enabled: true, flip: 'short' } });
+    const long = settings({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
+    const short = settings({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' } });
 
     it('detrás de cada página de cartas va una de reversos con los mismos huecos', () => {
       const plan = planDocument(
@@ -250,7 +250,7 @@ describe('planDocument', () => {
 
     it('lleva margen de corte pero no líneas de corte', () => {
       const s = settings({
-        backs: { enabled: true, flip: 'long' },
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
         bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
         cutLines: { enabled: true, style: 'normal', color: '#000', widthHundredthsMm: 4 },
       });
@@ -273,7 +273,10 @@ describe('planDocument', () => {
     describe('con el ajuste de la impresora', () => {
       // 1,5 mm a la derecha = 4,252 pt; 0,5 mm hacia abajo = −1,417 pt.
       const offset = { x: 1.5, y: -0.5 };
-      const moved = settings({ backs: { enabled: true, flip: 'long' }, backOffsetMm: offset });
+      const moved = settings({
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+        backOffsetMm: offset,
+      });
 
       it('desplaza los reversos en mm, a la derecha y hacia arriba, y no las cartas', () => {
         const [front, back] = planDocument(moved, [big], square).pages;
@@ -305,7 +308,10 @@ describe('planDocument', () => {
       });
 
       it('se aplica igual por el borde corto y conserva el giro', () => {
-        const s = { ...moved, backs: { enabled: true, flip: 'short' as const } };
+        const s = {
+          ...moved,
+          backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' as const },
+        };
         const back = planDocument(s, [big], square).pages[1];
         // 22,677 + 4,252 y 22,677 − 1,417.
         expect(back.items[0].placement.x).toBeCloseTo(26.929, 2);
@@ -328,6 +334,7 @@ describe('planDocument', () => {
       header: null,
       ruler: null,
       cornerRadius: 0,
+      foldLine: null,
       size: { width: 595, height: 842 },
       items: [{ card: 0, placement: { x: 10, y: 20, width: 30, height: 40 }, crop: null }],
       bleed: [{ rect: { x: 5, y: 15, width: 5, height: 50 }, card: null, side: 'left' }],
@@ -436,13 +443,19 @@ describe('planDocument', () => {
     });
 
     it('con reversos, el reverso sigue el giro de la carta combinado con el espejo', () => {
-      const long = settings({ autoRotate: true, backs: { enabled: true, flip: 'long' } });
+      const long = settings({
+        autoRotate: true,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+      });
       const [front, back] = planDocument(long, [big, wide], square).pages;
       expect(front.items[1].rotation).toBe(270);
       expect(back.items[1].rotation).toBe(90);
       // El reverso se recorta a la forma de la carta sin girar (249,36 × 178,56): 1000 × 716.
       expect(back.items[1].crop).toEqual({ x: 0, y: 142, width: 1000, height: 716 });
-      const short = settings({ autoRotate: true, backs: { enabled: true, flip: 'short' } });
+      const short = settings({
+        autoRotate: true,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' },
+      });
       expect(planDocument(short, [big, wide], square).pages[1].items[1].rotation).toBe(270);
     });
   });
@@ -508,7 +521,11 @@ describe('planDocument', () => {
     });
 
     it('con reversos por el borde largo, refleja los huecos y el giro', () => {
-      const s = settings({ mode: 'template', template, backs: { enabled: true, flip: 'long' } });
+      const s = settings({
+        mode: 'template',
+        template,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+      });
       const [front, back] = planDocument(s, [{ ...big, copies: 2 }], square).pages;
       // Hueco 1: 10 mm desde la izquierda en las cartas; en los reversos, 10 mm desde la derecha.
       expect(front.items[0].placement.x).toBeCloseTo(28.346, 3);
@@ -521,7 +538,11 @@ describe('planDocument', () => {
     });
 
     it('con reversos por el borde corto, refleja en vertical y gira media vuelta', () => {
-      const s = settings({ mode: 'template', template, backs: { enabled: true, flip: 'short' } });
+      const s = settings({
+        mode: 'template',
+        template,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' },
+      });
       const back = planDocument(s, [{ ...big, copies: 2 }], square).pages[1];
       // Hueco 1: 10 mm desde arriba en las cartas; en los reversos, 10 mm desde abajo.
       expect(back.items[0].placement.x).toBeCloseTo(28.346, 3);
@@ -533,7 +554,11 @@ describe('planDocument', () => {
     });
 
     it('recorta el reverso a la forma del hueco sin girar', () => {
-      const s = settings({ mode: 'template', template, backs: { enabled: true, flip: 'long' } });
+      const s = settings({
+        mode: 'template',
+        template,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+      });
       const back = planDocument(s, [{ ...big, copies: 2 }], square).pages[1];
       // Hueco 1: 50 × 70 mm → del cuadrado de 1000 px se ven 714 × 1000 (5/7).
       expect(back.items[0].crop).toEqual({ x: 143, y: 0, width: 714, height: 1000 });
@@ -545,7 +570,7 @@ describe('planDocument', () => {
       const s = settings({
         mode: 'template',
         template,
-        backs: { enabled: true, flip: 'long' },
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
         backOffsetMm: { x: 1.5, y: -0.5 },
       });
       const [front, back] = planDocument(s, [{ ...big, copies: 2 }], square).pages;
@@ -604,7 +629,10 @@ describe('planDocument', () => {
 
     it('con reversos, solo las páginas de cartas la llevan y las hojas se numeran de una en una', () => {
       const { pages, sheets } = planDocument(
-        settings({ header: true, backs: { enabled: true, flip: 'long' } }),
+        settings({
+          header: true,
+          backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+        }),
         [{ ...big, copies: 10 }],
         square,
       );
@@ -665,7 +693,7 @@ describe('planDocument', () => {
       const { pages } = planDocument(
         settings({
           ruler: { enabled: true, allPages: true },
-          backs: { enabled: true, flip: 'long' },
+          backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
         }),
         [{ ...big, copies: 10 }],
         square,
@@ -716,7 +744,7 @@ describe('planDocument', () => {
       const { pages } = planDocument(
         settings({
           corners: { rounded: true, radiusMm: 3 },
-          backs: { enabled: true, flip: 'long' },
+          backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
         }),
         [big],
         square,
@@ -837,7 +865,7 @@ describe('planDocument', () => {
       const [, back] = planDocument(
         settings({
           sourceBleed,
-          backs: { enabled: true, flip: 'long' },
+          backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
           bleed: { enabled: true, mm: 2, color: '#fff', fill: 'color' },
         }),
         [bled],
@@ -889,6 +917,146 @@ describe('planDocument', () => {
         [bled],
       ).pages[0];
       expect(page.bleed.every((b) => b.card === null && !b.source)).toBe(true);
+    });
+  });
+
+  describe('con reversos para doblar (sin doble cara)', () => {
+    const fold = (
+      foldAxis: 'horizontal' | 'vertical',
+      over: Partial<LayoutSettings> = {},
+      foldGapMm = 2,
+    ) =>
+      settings({
+        backs: {
+          ...DEFAULT_SETTINGS.backs,
+          enabled: true,
+          placement: 'fold',
+          foldAxis,
+          foldGapMm,
+        },
+        ...over,
+      });
+
+    it('doblez horizontal: frentes arriba, reversos simétricos abajo girados 180° y línea de doblez', () => {
+      // 4 cartas de 63 × 88 mm en A4 vertical (caben 3 por página → 2 páginas, sin páginas de reverso aparte).
+      const plan = planDocument(fold('horizontal'), [{ ...big, copies: 4 }], square);
+      expect(plan.total).toBe(4);
+      expect(plan.sheets).toBe(2);
+      expect(plan.pages).toHaveLength(2);
+      expect(plan.pages.every((p) => p.side === 'front')).toBe(true);
+
+      const page = plan.pages[0];
+      expect(page.foldLine).toEqual({ x1: 0, y1: 421, x2: 595, y2: 421 });
+      const fronts = page.items.filter((i) => !i.isBack);
+      const backs = page.items.filter((i) => i.isBack);
+      expect(fronts).toHaveLength(3);
+      expect(backs).toHaveLength(3);
+      // Cada reverso está en el mismo x, en y simétrico respecto a y = 421, y girado 180°.
+      for (let i = 0; i < 3; i++) {
+        expect(backs[i].placement.x).toBeCloseTo(fronts[i].placement.x, 6);
+        expect(backs[i].placement.y).toBeCloseTo(
+          842 - fronts[i].placement.y - fronts[i].placement.height,
+          6,
+        );
+        expect(backs[i].rotation).toBe(180);
+      }
+      expect(fronts[0].placement.y).toBeCloseTo(421 + mmToPt(2), 3);
+      expect(backs[0].placement.y + backs[0].placement.height).toBeCloseTo(421 - mmToPt(2), 3);
+      // Segunda página: 1 frente y 1 reverso.
+      expect(plan.pages[1].items).toHaveLength(2);
+    });
+
+    it('doblez vertical: frentes a la izquierda, reversos en posición simétrica a la derecha y derechos (sin giro)', () => {
+      // A4 apaisado (4 × 2): caben 2 × 2 = 4 cartas por mitad.
+      const plan = planDocument(
+        fold('vertical', { mode: 'horizontal8' }),
+        [{ ...big, copies: 4 }],
+        square,
+      );
+      expect(plan.pages).toHaveLength(1);
+      const page = plan.pages[0];
+      expect(page.foldLine).toEqual({ x1: 421, y1: 0, x2: 421, y2: 595 });
+      const fronts = page.items.filter((i) => !i.isBack);
+      const backs = page.items.filter((i) => i.isBack);
+      expect(fronts).toHaveLength(4);
+      expect(backs).toHaveLength(4);
+      for (let i = 0; i < 4; i++) {
+        expect(backs[i].placement.x).toBeCloseTo(
+          842 - fronts[i].placement.x - fronts[i].placement.width,
+          6,
+        );
+        expect(backs[i].placement.y).toBeCloseTo(fronts[i].placement.y, 6);
+        expect(backs[i].rotation).toBeUndefined();
+      }
+    });
+
+    it('respeta reverso propio, cartas sin reverso, en blanco y giros de carta', () => {
+      const tall = { widthPx: 500, heightPx: 2000 };
+      const page = planDocument(
+        fold('vertical', { mode: 'horizontal8' }),
+        [{ ...big, ownBack: tall, rotation: 90 }, { ...big, noBack: true }, blank],
+        square,
+      ).pages[0];
+      const backs = page.items.filter((i) => i.isBack);
+      // Solo la primera lleva reverso: el suyo propio, girado 270° (espejo de 90° en doblez vertical).
+      expect(backs).toHaveLength(1);
+      expect(backs[0]).toMatchObject({ card: 0, isBack: true, ownBack: true, rotation: 270 });
+    });
+
+    it('el margen de corte no cruza la línea de doblez y cada banda apunta a su elemento', () => {
+      const page = planDocument(
+        fold('horizontal', { bleed: { enabled: true, mm: 4, color: '#fff', fill: 'mirror' } }, 1),
+        [big],
+        square,
+      ).pages[0];
+      // Elemento 0 = frente, elemento 1 = reverso.
+      const frontBands = page.bleed.filter((b) => b.card === 0);
+      const backBands = page.bleed.filter((b) => b.card === 1);
+      expect(frontBands.length).toBeGreaterThan(0);
+      expect(backBands.length).toBeGreaterThan(0);
+      for (const b of frontBands) expect(b.rect.y).toBeGreaterThanOrEqual(421 - 1e-6);
+      for (const b of backBands) expect(b.rect.y + b.rect.height).toBeLessThanOrEqual(421 + 1e-6);
+    });
+
+    it('falla con fold-no-fit si no cabe ninguna carta en media página', () => {
+      const tarot: CardSpec = {
+        widthPx: 827,
+        heightPx: 1417,
+        dpi: dpi300,
+        blank: false,
+        copies: 1,
+      };
+      expect(() =>
+        planDocument(fold('horizontal', { mode: 'horizontal8' }), [tarot], square),
+      ).toThrow(expect.objectContaining({ code: 'fold-no-fit' }));
+    });
+
+    it('falla con no-back si no hay ningún reverso', () => {
+      expect(() => planDocument(fold('horizontal'), [big], null)).toThrow(
+        expect.objectContaining({ code: 'no-back' }),
+      );
+    });
+
+    it('no aplica el ajuste de impresora (backOffsetMm) porque todo va en la misma cara', () => {
+      const plain = planDocument(fold('horizontal'), [big], square).pages[0];
+      const withOffset = planDocument(
+        fold('horizontal', { backOffsetMm: { x: 5, y: -3 } }),
+        [big],
+        square,
+      ).pages[0];
+      expect(withOffset.items).toEqual(plain.items);
+    });
+
+    it('con plantilla ignora el modo doblar y usa doble cara normal', () => {
+      const template = {
+        id: 't',
+        name: 'Una',
+        pageMm: { width: 210, height: 297 },
+        slots: [{ id: 'a', xMm: 10, yMm: 10, widthMm: 63, heightMm: 88, rotation: 0 as const }],
+      };
+      const plan = planDocument(fold('horizontal', { mode: 'template', template }), [big], square);
+      expect(plan.pages.map((p) => p.side)).toEqual(['front', 'back']);
+      expect(plan.pages[0].foldLine).toBeNull();
     });
   });
 });

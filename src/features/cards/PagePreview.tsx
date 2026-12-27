@@ -11,7 +11,7 @@ import { imageDrawRect } from '../../lib/crop';
 import type { HeaderPlacement } from '../../lib/header';
 import { planDocument, PlanError, type DocumentPlan, type PlannedItem } from '../../lib/plan';
 import { RULER_LABEL, rulerCells, type RulerPlacement } from '../../lib/ruler';
-import { INK_SAVER_LIGHTEN, type BleedFill } from '../../lib/settings';
+import { INK_SAVER_LIGHTEN, isFoldBacks, type BleedFill } from '../../lib/settings';
 import { slotLocalSize, slotSvgMatrix } from '../../lib/template';
 import {
   cardBack,
@@ -300,7 +300,7 @@ export function PagePreview() {
   const rulerEnabled = useSettingsStore((s) => s.settings.ruler.enabled);
   const inkSaver = useSettingsStore((s) => s.settings.inkSaver);
   const filterId = useId();
-  const backsEnabled = useSettingsStore((s) => s.settings.backs.enabled);
+  const duplexBacks = useSettingsStore((s) => s.settings.backs.enabled && !isFoldBacks(s.settings));
   const cards = useMemo(() => printableCards(all), [all]);
   const back = printableBack(useCardsStore((s) => s.back));
   const backs = useCardsStore((s) => s.backs);
@@ -321,7 +321,9 @@ export function PagePreview() {
               ? 'cards.errorTemplate'
               : result.error.code === 'no-back'
                 ? 'cards.errorNoBack'
-                : 'cards.errorBlank',
+                : result.error.code === 'fold-no-fit'
+                  ? 'cards.errorFoldNoFit'
+                  : 'cards.errorBlank',
         )}
       </p>
     );
@@ -332,9 +334,14 @@ export function PagePreview() {
   const page = plan.pages[index];
   const { width: W, height: H } = page.size;
   const isBack = page.side === 'back';
-  /** Imagen de un hueco: la carta o, en una página de reversos, su reverso (propio o común). */
+  const isBackItem = (item: PlannedItem) => isBack || item.isBack === true;
+  /** Imagen de un hueco: la carta o, en un reverso, el propio de la carta o el común. */
   const imageOf = (item: PlannedItem): PreviewImage =>
-    !isBack ? cards[item.card] : item.ownBack ? cardBack(cards[item.card], backs).ownBack! : back!;
+    !isBackItem(item)
+      ? cards[item.card]
+      : item.ownBack
+        ? cardBack(cards[item.card], backs).ownBack!
+        : back!;
 
   return (
     <div className={styles.preview}>
@@ -377,7 +384,7 @@ export function PagePreview() {
             <PreviewHeader
               header={page.header}
               name={projectName.trim() || t('cards.pdfTitle')}
-              label={t(backsEnabled ? 'cards.headerSheet' : 'cards.headerPage', {
+              label={t(duplexBacks ? 'cards.headerSheet' : 'cards.headerPage', {
                 n: page.sheet,
                 total: plan.sheets,
               })}
@@ -391,6 +398,17 @@ export function PagePreview() {
                 <line key={i} x1={s.x1} y1={H - s.y1} x2={s.x2} y2={H - s.y2} />
               ))}
             </g>
+          ) : null}
+          {page.foldLine ? (
+            <line
+              x1={page.foldLine.x1}
+              y1={H - page.foldLine.y1}
+              x2={page.foldLine.x2}
+              y2={H - page.foldLine.y2}
+              stroke={lineColor}
+              className={styles.foldLine}
+              data-testid="fold-line"
+            />
           ) : null}
         </svg>
       </div>

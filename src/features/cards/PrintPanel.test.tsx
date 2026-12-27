@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '../../i18n';
+import { DEFAULT_SETTINGS } from '../../lib/settings';
 import { useCardsStore, type NewImage } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { TaskError, type TaskOptions, type GeneratePdf } from '../../workers/pdfClient';
@@ -83,7 +84,9 @@ describe('PrintPanel', () => {
   it('con reversos, envía el reverso y qué cartas no lo llevan, y cuenta sus páginas', async () => {
     const user = userEvent.setup();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack({ ...image, name: 'dorso.png', widthPx: 750 });
     useCardsStore.getState().addImages([{ ...image, name: 'a x10.png' }, image]);
     const id = useCardsStore.getState().cards[1].id;
@@ -102,7 +105,9 @@ describe('PrintPanel', () => {
   it('envía cada reverso propio una vez y qué cartas lo usan; el que falta, sin reverso', async () => {
     const user = userEvent.setup();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     const store = useCardsStore.getState();
     store.addImages([image, image, image, image]);
     const [a, b, c] = useCardsStore.getState().cards;
@@ -195,7 +200,9 @@ describe('PrintPanel', () => {
     useCardsStore.getState().addImages([{ ...image, name: 'a x10.png' }]);
     useCardsStore.getState().setName('Dragones del valle');
     useCardsStore.getState().setBack(image);
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     const gen = controllable();
     render(<PrintPanel generatePdf={gen.generate} />);
 
@@ -214,5 +221,42 @@ describe('PrintPanel', () => {
       'Al imprimir, elige tamaño real o escala 100 %, no «Ajustar a la página»: si no, las cartas salen más pequeñas.',
     );
     expect(note.querySelectorAll('strong')).toHaveLength(2);
+  });
+
+  it('con reversos para doblar cuenta páginas (no el doble) y numera páginas en la cabecera', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    useSettingsStore.getState().update({
+      backs: {
+        ...DEFAULT_SETTINGS.backs,
+        enabled: true,
+        placement: 'fold',
+        foldAxis: 'horizontal',
+        foldGapMm: 2,
+      },
+    });
+    useCardsStore.getState().setBack(image);
+    // 4 cartas de 63 × 88 mm en A4 vertical: 3 por página → 2 páginas.
+    useCardsStore.getState().addImages([{ ...image, name: 'a x4.png' }]);
+    const gen = controllable();
+    render(<PrintPanel generatePdf={gen.generate} />);
+
+    expect(screen.getByText('2 páginas')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Generar PDF' }));
+    const [input] = gen.generate.mock.calls[0];
+    expect(input.header).toEqual({ name: 'Cartas', pageLabel: 'Página {{n}} de {{total}}' });
+    await gen.finish();
+    expect(screen.getByText('PDF listo: 2 páginas, 2,4 MB.')).toBeInTheDocument();
+  });
+
+  it('explica cuando ninguna carta cabe en media página para doblar', async () => {
+    const user = userEvent.setup();
+    useCardsStore.getState().addImages([image]);
+    const gen = controllable();
+    render(<PrintPanel generatePdf={gen.generate} />);
+
+    await user.click(screen.getByRole('button', { name: 'Generar PDF' }));
+    await gen.fail(new TaskError('fold-no-fit', 'fold-no-fit'));
+    expect(screen.getByRole('alert')).toHaveTextContent('No cabe ninguna carta en media página');
   });
 });

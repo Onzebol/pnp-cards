@@ -396,6 +396,18 @@
         },
         {
           "type": "h",
+          "text": "Reversos para doblar (sin doble cara)"
+        },
+        {
+          "type": "p",
+          "text": "Si tu impresora no imprime a doble cara, o quieres evitar desajustes al dar la vuelta al papel, elige «Al lado de cada carta, para doblar» en Dónde van los reversos. Cada página lleva los frentes en una mitad y sus reversos en posición simétrica en la otra, separados por una línea discontinua de doblez. Solo tienes que doblar la hoja por esa línea, pegar las dos mitades y cortar: frente y reverso casan siempre y la carta queda más rígida."
+        },
+        {
+          "type": "p",
+          "text": "Con la línea de doblez horizontal, los frentes van arriba y los reversos abajo, girados 180° para que al doblar queden derechos. Con la línea vertical, los frentes van a la izquierda y los reversos en posición simétrica a la derecha, derechos. El campo «Hueco junto al doblez» separa las cartas de la línea central (2 mm por defecto) para que el pliegue no caiga en el borde. Las líneas de corte se trazan en cada mitad por separado, sin cruzar el doblez. Esta opción no está disponible con plantillas."
+        },
+        {
+          "type": "h",
           "text": "Ajuste de la impresora"
         },
         {

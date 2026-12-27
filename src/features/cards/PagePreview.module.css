@@ -44,6 +44,12 @@
   vector-effect: non-scaling-stroke;
 }
 
+.foldLine {
+  stroke-width: 1px;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
 .nav {
   display: flex;
   align-items: center;

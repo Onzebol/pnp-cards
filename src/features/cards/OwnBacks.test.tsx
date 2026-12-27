@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../i18n';
+import { DEFAULT_SETTINGS } from '../../lib/settings';
 import { useCardsStore, type NewImage } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { BackSettings } from './BackSettings';
@@ -36,7 +37,9 @@ const image = (name: string, over: Partial<NewImage> = {}): NewImage => ({
 const png = (name: string) => new File(['x'], name, { type: 'image/png' });
 const store = () => useCardsStore.getState();
 const enableBacks = () =>
-  useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+  useSettingsStore
+    .getState()
+    .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
 
 beforeAll(() => i18n.changeLanguage('es'));
 beforeEach(() => {

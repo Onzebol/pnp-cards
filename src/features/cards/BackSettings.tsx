@@ -4,7 +4,7 @@ import { track } from '../../analytics/track';
 import { downloadBlob } from '../../components/download';
 import { Checkbox, FieldRow, RadioGroup, Section } from '../../components/form/Fields';
 import { NumberField } from '../../components/form/NumberField';
-import type { BackFlip } from '../../lib/settings';
+import type { BackFlip, BackPlacement, FoldAxis } from '../../lib/settings';
 import { buildAlignmentSheet as defaultBuildSheet } from '../../pdf/alignmentSheet';
 import { useCardsStore, type NewImage } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -28,6 +28,7 @@ export function BackSettings({
   buildSheet?: typeof defaultBuildSheet;
 }) {
   const { t } = useTranslation();
+  const mode = useSettingsStore((s) => s.settings.mode);
   const backs = useSettingsStore((s) => s.settings.backs);
   const offset = useSettingsStore((s) => s.settings.backOffsetMm);
   const update = useSettingsStore((s) => s.update);
@@ -36,6 +37,8 @@ export function BackSettings({
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState(false);
   const mm = t('settings.mm');
+  const isTemplate = mode === 'template';
+  const placement: BackPlacement = isTemplate ? 'duplex' : backs.placement;
 
   async function downloadSheet() {
     const { settings } = useSettingsStore.getState();
@@ -145,44 +148,86 @@ export function BackSettings({
             <p className={styles.hint}>{t('settings.backFit')}</p>
             <p className={styles.hint}>{t('settings.backPerCard')}</p>
           </div>
-          <RadioGroup<BackFlip>
-            legend={t('settings.flip')}
-            value={backs.flip}
-            onChange={(flip) => update({ backs: { ...backs, flip } })}
+          <RadioGroup<BackPlacement>
+            legend={t('settings.backPlacement')}
+            value={placement}
+            onChange={(next) => update({ backs: { ...backs, placement: next } })}
             options={[
-              { value: 'long', label: t('settings.flipLong') },
-              { value: 'short', label: t('settings.flipShort') },
+              { value: 'duplex', label: t('settings.backPlacementDuplex') },
+              {
+                value: 'fold',
+                label: t('settings.backPlacementFold'),
+                disabled: isTemplate,
+              },
             ]}
           />
-          <div className={styles.printer}>
-            <span className={styles.label}>{t('settings.printer')}</span>
-            <p className={styles.hint}>{t('settings.printerHint')}</p>
-            <button type="button" className={styles.button} onClick={() => void downloadSheet()}>
-              {t('settings.testSheet')}
-            </button>
-            {sheetError ? (
-              <p role="alert" className={styles.error}>
-                {t('settings.testSheetFailed')}
-              </p>
-            ) : null}
-            <NumberField
-              label={t('settings.offsetX')}
-              value={offset.x}
-              min={-MAX_OFFSET_MM}
-              max={MAX_OFFSET_MM}
-              unit={mm}
-              onChange={(x) => update({ backOffsetMm: { ...offset, x } })}
-            />
-            <NumberField
-              label={t('settings.offsetY')}
-              value={offset.y}
-              min={-MAX_OFFSET_MM}
-              max={MAX_OFFSET_MM}
-              unit={mm}
-              onChange={(y) => update({ backOffsetMm: { ...offset, y } })}
-            />
-            <p className={styles.hint}>{t('settings.offsetHint')}</p>
-          </div>
+          {isTemplate ? <p className={styles.hint}>{t('settings.backFoldTemplateHint')}</p> : null}
+          {placement === 'fold' ? (
+            <>
+              <RadioGroup<FoldAxis>
+                legend={t('settings.foldAxis')}
+                value={backs.foldAxis}
+                onChange={(foldAxis) => update({ backs: { ...backs, foldAxis } })}
+                options={[
+                  { value: 'horizontal', label: t('settings.foldAxisHorizontal') },
+                  { value: 'vertical', label: t('settings.foldAxisVertical') },
+                ]}
+              />
+              <NumberField
+                label={t('settings.foldGap')}
+                value={backs.foldGapMm}
+                min={0}
+                unit={mm}
+                onChange={(foldGapMm) => update({ backs: { ...backs, foldGapMm } })}
+              />
+              <p className={styles.hint}>{t('settings.foldGapHint')}</p>
+            </>
+          ) : (
+            <>
+              <RadioGroup<BackFlip>
+                legend={t('settings.flip')}
+                value={backs.flip}
+                onChange={(flip) => update({ backs: { ...backs, flip } })}
+                options={[
+                  { value: 'long', label: t('settings.flipLong') },
+                  { value: 'short', label: t('settings.flipShort') },
+                ]}
+              />
+              <div className={styles.printer}>
+                <span className={styles.label}>{t('settings.printer')}</span>
+                <p className={styles.hint}>{t('settings.printerHint')}</p>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => void downloadSheet()}
+                >
+                  {t('settings.testSheet')}
+                </button>
+                {sheetError ? (
+                  <p role="alert" className={styles.error}>
+                    {t('settings.testSheetFailed')}
+                  </p>
+                ) : null}
+                <NumberField
+                  label={t('settings.offsetX')}
+                  value={offset.x}
+                  min={-MAX_OFFSET_MM}
+                  max={MAX_OFFSET_MM}
+                  unit={mm}
+                  onChange={(x) => update({ backOffsetMm: { ...offset, x } })}
+                />
+                <NumberField
+                  label={t('settings.offsetY')}
+                  value={offset.y}
+                  min={-MAX_OFFSET_MM}
+                  max={MAX_OFFSET_MM}
+                  unit={mm}
+                  onChange={(y) => update({ backOffsetMm: { ...offset, y } })}
+                />
+                <p className={styles.hint}>{t('settings.offsetHint')}</p>
+              </div>
+            </>
+          )}
         </FieldRow>
       ) : null}
     </Section>

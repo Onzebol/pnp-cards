@@ -241,3 +241,24 @@ export function bleedBandSvgMatrix(
   const flip = [1, 0, 0, -1, 0, box.height];
   return multiplyMatrix(flip, multiplyMatrix(bleedBandMatrix(band, box, mode, px), flip));
 }
+
+/**
+ * Recorta las bandas del margen de corte a una mitad de la página (para que, con reversos para
+ * doblar, el margen de una mitad nunca cruce la línea de doblez hacia la otra).
+ */
+export function clipBleedToHalf(
+  bands: BleedBand[],
+  bounds: { minX: number; maxX: number; minY: number; maxY: number },
+): BleedBand[] {
+  const out: BleedBand[] = [];
+  for (const band of bands) {
+    const x1 = Math.max(bounds.minX, band.rect.x);
+    const x2 = Math.min(bounds.maxX, band.rect.x + band.rect.width);
+    const y1 = Math.max(bounds.minY, band.rect.y);
+    const y2 = Math.min(bounds.maxY, band.rect.y + band.rect.height);
+    if (x2 > x1 && y2 > y1) {
+      out.push({ ...band, rect: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 } });
+    }
+  }
+  return out;
+}
