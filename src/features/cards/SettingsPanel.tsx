@@ -11,7 +11,14 @@ import {
   type CardSizeChoice,
 } from '../../lib/cardPresets';
 import { cardSizeSummary } from '../../lib/cardInfo';
-import type { BleedFill, CutLineStyle, LayoutMode, PaperSize, Placement } from '../../lib/settings';
+import {
+  activeSourceBleedMm,
+  type BleedFill,
+  type CutLineStyle,
+  type LayoutMode,
+  type PaperSize,
+  type Placement,
+} from '../../lib/settings';
 import { printableCards, useCardsStore } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useTemplatesStore } from '../templates/templatesStore';
@@ -323,6 +330,28 @@ export function SettingsPanel() {
           checked={s.autoRotate}
           onChange={(autoRotate) => update({ autoRotate })}
         />
+        <Checkbox
+          label={t('settings.sourceBleed')}
+          hint={
+            s.crop.enabled ? t('settings.sourceBleedDisabledHint') : t('settings.sourceBleedHint')
+          }
+          checked={s.sourceBleed.enabled}
+          disabled={s.crop.enabled}
+          onChange={(enabled) => update({ sourceBleed: { ...s.sourceBleed, enabled } })}
+        />
+        {s.sourceBleed.enabled && !s.crop.enabled ? (
+          <FieldRow>
+            <NumberField
+              label={t('settings.sourceBleedWidth')}
+              value={s.sourceBleed.mm}
+              min={0}
+              unit={mm}
+              onChange={(sourceBleedMm) =>
+                update({ sourceBleed: { ...s.sourceBleed, mm: sourceBleedMm } })
+              }
+            />
+          </FieldRow>
+        ) : null}
       </Section>
 
       <Section title={t('settings.crop')} help="crop">
@@ -419,6 +448,13 @@ export function SettingsPanel() {
               unit={mm}
               onChange={(bleedMm) => update({ bleed: { ...s.bleed, mm: bleedMm } })}
             />
+            {activeSourceBleedMm(s) > 0 ? (
+              <p className={styles.hint}>
+                {s.mode !== 'template' && s.placement === 'together'
+                  ? t('settings.bleedTogetherHint')
+                  : t('settings.bleedFromSourceHint', { mm: mmFormat.format(s.sourceBleed.mm) })}
+              </p>
+            ) : null}
             <RadioGroup<BleedFill>
               legend={t('settings.bleedFill')}
               value={s.bleed.fill}

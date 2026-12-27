@@ -101,6 +101,11 @@
   accent-color: var(--accent);
 }
 
+.check:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .hint {
   display: block;
   color: var(--text-muted);

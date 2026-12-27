@@ -5,6 +5,7 @@ import {
   bleedLocalSide,
   bleedPixel,
   bleedRects,
+  effectiveBleedPt,
   type BleedBand,
   type BleedSide,
 } from './bleed';
@@ -64,6 +65,65 @@ describe('bleedRects', () => {
     const bands = bleedRects([caja, caja], on('mirror'), [0, null]);
     expect(bands.filter((b) => b.card === 0)).toHaveLength(8);
     expect(bands.filter((b) => b.card === null)).toHaveLength(4);
+  });
+
+  describe('con margen de corte ya incluido en la imagen', () => {
+    const withSource = (bleedMm: number, sourceMm: number, over = {}) => ({
+      ...DEFAULT_SETTINGS,
+      bleed: { enabled: true, mm: bleedMm, color: '#fff', fill: 'color' as const },
+      sourceBleed: { enabled: true, mm: sourceMm },
+      ...over,
+    });
+
+    it('dibuja cuatro bandas del margen de la propia imagen hasta el ancho configurado', () => {
+      // Imagen con 3 mm, margen configurado de 2 mm → bandas de 2 mm (z pt) marcadas como source.
+      const bands = bleedRects([caja], withSource(2, 3));
+      expect(bands).toEqual([
+        {
+          rect: { x: 100 - z, y: 200 - z, width: z, height: 250 + 2 * z },
+          card: 0,
+          side: 'left',
+          source: true,
+        },
+        {
+          rect: { x: 250, y: 200 - z, width: z, height: 250 + 2 * z },
+          card: 0,
+          side: 'right',
+          source: true,
+        },
+        {
+          rect: { x: 100, y: 200 - z, width: 150, height: z },
+          card: 0,
+          side: 'bottom',
+          source: true,
+        },
+        { rect: { x: 100, y: 450, width: 150, height: z }, card: 0, side: 'top', source: true },
+      ]);
+    });
+
+    it('no dibuja más margen del que trae la imagen', () => {
+      // Imagen con 2 mm, margen configurado de 5 mm → se queda en 2 mm (z pt).
+      const s = withSource(5, 2);
+      expect(effectiveBleedPt(s)).toBeCloseTo(z, 9);
+      expect(bleedRects([caja], s)[0].rect.width).toBeCloseTo(z, 9);
+    });
+
+    it('las cartas en blanco siguen usando color plano', () => {
+      const bands = bleedRects([caja, caja], withSource(2, 3), [0, null]);
+      expect(bands.filter((b) => b.source)).toHaveLength(4);
+      expect(bands.filter((b) => b.card === null && !b.source)).toHaveLength(4);
+    });
+
+    it('con cartas pegadas recorta en el borde real (sin bandas)', () => {
+      const s = withSource(2, 3, { placement: 'together' as const });
+      expect(effectiveBleedPt(s)).toBe(0);
+      expect(bleedRects([caja], s)).toEqual([]);
+    });
+
+    it('con plantilla sí dibuja el margen aunque placement sea together', () => {
+      const s = withSource(2, 3, { mode: 'template' as const, placement: 'together' as const });
+      expect(bleedRects([caja], s)).toHaveLength(4);
+    });
   });
 });
 

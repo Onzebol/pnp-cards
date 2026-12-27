@@ -175,6 +175,32 @@ function PreviewBand({
   }
   const rotation = item.rotation ?? 0;
   const local = { x: 0, y: 0, ...slotLocalSize(item.placement, rotation) };
+  const drawRect = item.crop ? imageDrawRect(local, item.crop, card) : local;
+  const full = { x: 0, y: 0, width: card.widthPx, height: card.heightPx };
+  const picture = (
+    <CardPicture
+      card={card}
+      crop={full}
+      x={drawRect.x}
+      y={local.height - drawRect.y - drawRect.height}
+      width={drawRect.width}
+      height={drawRect.height}
+    />
+  );
+  if (band.source) {
+    return (
+      <g clipPath={`url(#${id})`}>
+        <defs>
+          <clipPath id={id}>
+            <rect {...svgRect} />
+          </clipPath>
+        </defs>
+        <g transform={`matrix(${slotSvgMatrix(item.placement, rotation, pageHeight).join(' ')})`}>
+          {picture}
+        </g>
+      </g>
+    );
+  }
   const px = bleedPixel(local, item.crop, card);
   const matrix = bleedBandSvgMatrix(
     bleedLocalBand(band, rotation),
@@ -182,8 +208,6 @@ function PreviewBand({
     bleedImageFill(fill),
     px,
   );
-  const drawRect = item.crop ? imageDrawRect(local, item.crop, card) : local;
-  const crop = item.crop ?? { x: 0, y: 0, width: card.widthPx, height: card.heightPx };
   return (
     <g clipPath={`url(#${id})`}>
       <defs>
@@ -192,16 +216,7 @@ function PreviewBand({
         </clipPath>
       </defs>
       <g transform={`matrix(${slotSvgMatrix(item.placement, rotation, pageHeight).join(' ')})`}>
-        <g transform={`matrix(${matrix.join(' ')})`}>
-          <CardPicture
-            card={card}
-            crop={crop}
-            x={drawRect.x}
-            y={local.height - drawRect.y - drawRect.height}
-            width={drawRect.width}
-            height={drawRect.height}
-          />
-        </g>
+        <g transform={`matrix(${matrix.join(' ')})`}>{picture}</g>
       </g>
     </g>
   );

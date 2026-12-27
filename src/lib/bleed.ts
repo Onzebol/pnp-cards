@@ -1,6 +1,6 @@
 import type { PxRect } from './crop';
 import type { Placement } from './layout';
-import type { BleedFill, LayoutSettings } from './settings';
+import { activeSourceBleedMm, type BleedFill, type LayoutSettings } from './settings';
 import { multiplyMatrix, type Rotation } from './template';
 import { mmToPt } from './units';
 
@@ -23,6 +23,8 @@ export interface BleedBand {
   card: number | null;
   /** Lado o esquina de la carta sobre el que queda la banda. */
   side: BleedSide;
+  /** La banda usa el margen de corte que ya trae la imagen, sin reflejar ni estirar. */
+  source?: true;
 }
 
 /** El borde vertical y el horizontal de un lado, o null si el lado no toca ese eje. */
@@ -79,16 +81,25 @@ export function bleedImageFill(fill: BleedFill): 'stretch' | 'mirror' {
   return fill === 'stretch' ? 'stretch' : 'mirror';
 }
 
-/** El ancho de las bandas, en puntos. */
-function bleedSize(settings: LayoutSettings) {
-  return mmToPt(settings.bleed.mm);
+/**
+ * Ancho real del margen de corte que se dibuja, en puntos. Cuando las imágenes ya traen margen:
+ * con cartas pegadas (sin plantilla) se recorta en el borde real (0), y con cartas separadas (o
+ * plantilla) nunca pasa del margen que traen las imágenes.
+ */
+export function effectiveBleedPt(settings: LayoutSettings): number {
+  if (!settings.bleed.enabled) return 0;
+  const z = mmToPt(settings.bleed.mm);
+  const sourceMm = activeSourceBleedMm(settings);
+  if (sourceMm <= 0) return z;
+  if (settings.mode !== 'template' && settings.placement === 'together') return 0;
+  return Math.min(z, mmToPt(sourceMm));
 }
 
 /**
  * Rectángulos del margen de corte (sangrado): cuatro bandas alrededor de cada carta (más las
  * cuatro esquinas, con relleno de imagen, que necesitan la esquina de la carta cada una). Se
  * dibujan antes que las imágenes, para que queden debajo. `sources` da, para cada hueco, la
- * carta que lo rellena (o null si va en color plano: modo «color» o carta en blanco).
+ * carta que lo rellena (o null si va en color plano: modo «color», carta en blanco o sin margen).
  */
 export function bleedRects(
   placements: Placement[],
@@ -96,7 +107,56 @@ export function bleedRects(
   sources?: (number | null)[],
 ): BleedBand[] {
   if (!settings.bleed.enabled) return [];
-  const z = bleedSize(settings);
+  const sourceMm = activeSourceBleedMm(settings);
+  if (sourceMm > 0) {
+    if (settings.mode !== 'template' && settings.placement === 'together') return [];
+    const zSource = Math.min(mmToPt(settings.bleed.mm), mmToPt(sourceMm));
+    const zColor = mmToPt(settings.bleed.mm);
+    return placements.flatMap((placement, i) => {
+      const source = sources?.[i];
+      const card = source === undefined ? i : source;
+      const { x, y, width: w, height: h } = placement;
+      if (card === null) {
+        return [
+          {
+            rect: { x: x - zColor, y: y - zColor, width: zColor, height: h + 2 * zColor },
+            card: null,
+            side: 'left',
+          },
+          {
+            rect: { x: x + w, y: y - zColor, width: zColor, height: h + 2 * zColor },
+            card: null,
+            side: 'right',
+          },
+          { rect: { x, y: y - zColor, width: w, height: zColor }, card: null, side: 'bottom' },
+          { rect: { x, y: y + h, width: w, height: zColor }, card: null, side: 'top' },
+        ] as BleedBand[];
+      }
+      if (zSource <= 0) return [];
+      return [
+        {
+          rect: { x: x - zSource, y: y - zSource, width: zSource, height: h + 2 * zSource },
+          card,
+          side: 'left',
+          source: true,
+        },
+        {
+          rect: { x: x + w, y: y - zSource, width: zSource, height: h + 2 * zSource },
+          card,
+          side: 'right',
+          source: true,
+        },
+        {
+          rect: { x, y: y - zSource, width: w, height: zSource },
+          card,
+          side: 'bottom',
+          source: true,
+        },
+        { rect: { x, y: y + h, width: w, height: zSource }, card, side: 'top', source: true },
+      ] as BleedBand[];
+    });
+  }
+  const z = mmToPt(settings.bleed.mm);
   const filled = settings.bleed.fill !== 'color';
   return placements.flatMap((placement, i) => {
     const source = sources?.[i];

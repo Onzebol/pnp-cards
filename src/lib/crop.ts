@@ -67,3 +67,47 @@ export function imageDrawRect(
     height: image.heightPx * sy,
   };
 }
+
+/**
+ * Zona de la carta dentro de una imagen que ya trae `bleedPt` puntos de margen de corte por cada
+ * lado, sabiendo que la carta (sin ese margen) mide `cardSize` puntos en el marco de la imagen.
+ */
+export function sourceBleedCrop(
+  image: { widthPx: number; heightPx: number },
+  cardSize: { width: number; height: number },
+  bleedPt: number,
+): PxRect | null {
+  if (bleedPt <= 0 || cardSize.width <= 0 || cardSize.height <= 0) return null;
+  const mx = (image.widthPx * bleedPt) / (cardSize.width + 2 * bleedPt);
+  const my = (image.heightPx * bleedPt) / (cardSize.height + 2 * bleedPt);
+  return {
+    x: mx,
+    y: my,
+    width: image.widthPx - 2 * mx,
+    height: image.heightPx - 2 * my,
+  };
+}
+
+/**
+ * Recorte centrado de un reverso para un hueco de tamaño `cardSize` (en puntos). Si las imágenes
+ * ya traen `bleedPt` puntos de margen de corte por cada lado, primero ajusta al tamaño total (con
+ * el margen) y después descuenta ese margen de cada borde.
+ */
+export function backCrop(
+  image: { widthPx: number; heightPx: number },
+  cardSize: { width: number; height: number },
+  bleedPt: number,
+): PxRect {
+  if (bleedPt <= 0) return coverCrop(image, cardSize.width / cardSize.height);
+  const fullW = cardSize.width + 2 * bleedPt;
+  const fullH = cardSize.height + 2 * bleedPt;
+  const full = coverCrop(image, fullW / fullH);
+  const mx = (full.width * bleedPt) / fullW;
+  const my = (full.height * bleedPt) / fullH;
+  return {
+    x: full.x + mx,
+    y: full.y + my,
+    width: full.width - 2 * mx,
+    height: full.height - 2 * my,
+  };
+}

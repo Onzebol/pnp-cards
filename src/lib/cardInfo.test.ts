@@ -243,3 +243,68 @@ describe('con la carta girada', () => {
     expect(cardSizeSummary(turned, settings())?.differentCount).toBe(0);
   });
 });
+
+describe('con margen de corte incluido en la imagen', () => {
+  // 69 × 94 mm exactos a 254 ppp (690 × 940 px); con 3 mm de margen, la carta mide 63 × 88 mm.
+  const bled = { widthPx: 690, heightPx: 940, dpi: { x: 254, y: 254 } };
+  const sourceBleed = { enabled: true, mm: 3 };
+
+  it('cardFit descuenta el margen al tamaño físico y no marca la carta como deformada', () => {
+    const fit = cardFit(bled, settings({ sourceBleed }));
+    expect(fit.physicalMm.width).toBeCloseTo(63, 3);
+    expect(fit.physicalMm.height).toBeCloseTo(88, 3);
+    expect(fit.result).toEqual({ kind: 'same' });
+
+    const forced = cardFit(
+      bled,
+      settings({
+        sourceBleed,
+        forceWidth: true,
+        forceHeight: true,
+        cardWidthMm: 63,
+        cardHeightMm: 88,
+      }),
+    );
+    expect(forced.result).toEqual({ kind: 'same' });
+  });
+
+  it('printedDpi cuenta los píxeles de la carta sin el margen', () => {
+    // 690 px en 69 mm → 254 ppp (sin descontar el margen serían 690 / (63 / 25,4) = 278 ppp).
+    expect(
+      printedDpi(
+        bled,
+        settings({
+          sourceBleed,
+          forceWidth: true,
+          forceHeight: true,
+          cardWidthMm: 63,
+          cardHeightMm: 88,
+        }),
+      ),
+    ).toBe(254);
+
+    // Con plantilla de hueco 63 × 88 mm, igual: 254 ppp.
+    expect(
+      printedDpi(
+        bled,
+        settings({
+          sourceBleed,
+          mode: 'template',
+          template: {
+            id: 't',
+            name: 't',
+            pageMm: { width: 210, height: 297 },
+            slots: [{ id: 'a', xMm: 0, yMm: 0, widthMm: 63, heightMm: 88, rotation: 0 }],
+          },
+        }),
+      ),
+    ).toBe(254);
+  });
+
+  it('cardSizeSummary muestra el tamaño ya sin el margen', () => {
+    const summary = cardSizeSummary([bled], settings({ sourceBleed }));
+    expect(summary?.firstMm.width).toBeCloseTo(63, 3);
+    expect(summary?.firstMm.height).toBeCloseTo(88, 3);
+    expect(summary?.differentCount).toBe(0);
+  });
+});

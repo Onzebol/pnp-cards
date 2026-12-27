@@ -259,11 +259,10 @@ export async function buildPdf(
         continue;
       }
       // La banda se rellena en el marco de la imagen (el hueco local si está girada): la misma
-      // matriz de la carta lleva ese marco al hueco, y dentro va la de la banda.
+      // matriz de la carta lleva ese marco al hueco, y dentro va la de la banda. Con el margen
+      // que ya trae la imagen (`band.source`), se dibuja tal cual sin reflejar ni estirar.
       const rotation = item.rotation ?? 0;
       const local = { x: 0, y: 0, ...slotLocalSize(item.placement, rotation) };
-      const px = bleedPixel(local, item.crop, source);
-      const [a, b, c, d, e, f] = bleedBandMatrix(bleedLocalBand(band, rotation), local, fill, px);
       const drawRect = item.crop ? imageDrawRect(local, item.crop, source) : local;
       const slot = slotMatrix(item.placement, rotation);
       page.pushOperators(
@@ -272,8 +271,12 @@ export async function buildPdf(
         clip(),
         endPath(),
         concatTransformationMatrix(slot[0], slot[1], slot[2], slot[3], slot[4], slot[5]),
-        concatTransformationMatrix(a, b, c, d, e, f),
       );
+      if (!band.source) {
+        const px = bleedPixel(local, item.crop, source);
+        const [a, b, c, d, e, f] = bleedBandMatrix(bleedLocalBand(band, rotation), local, fill, px);
+        page.pushOperators(concatTransformationMatrix(a, b, c, d, e, f));
+      }
       page.drawImage(img, drawRect);
       page.pushOperators(popGraphicsState());
     }

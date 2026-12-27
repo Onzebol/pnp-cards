@@ -616,4 +616,66 @@ describe('buildPdf', () => {
       expect(stream.getContents()).toEqual(jpg);
     });
   });
+
+  describe('con imágenes que ya traen margen de corte', () => {
+    const bledCard = {
+      ...card(jpg, 'jpeg', 1),
+      widthPx: 690,
+      heightPx: 940,
+      dpi: { x: 254, y: 254 },
+    };
+
+    it('sin margen de corte activado, recorta al borde real sin recodificar la imagen', async () => {
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: { ...DEFAULT_SETTINGS, sourceBleed: { enabled: true, mm: 3 } },
+          cards: [bledCard],
+        }),
+      );
+      const content = pageContent(doc, 0);
+      // Un recorte (el de la carta a su borde real) y un dibujado de imagen, sin recodificar.
+      expect(content.match(/re\s+W\s+n/g)).toHaveLength(1);
+      expect(content.match(/\bDo\b/g)).toHaveLength(1);
+      expect(imageStreams(doc)).toHaveLength(1);
+      expect(imageStreams(doc)[0].getContents()).toEqual(jpg);
+    });
+
+    it('con margen de corte activado, dibuja el margen real de la imagen en las cuatro bandas sin reflejar ni estirar', async () => {
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: {
+            ...DEFAULT_SETTINGS,
+            sourceBleed: { enabled: true, mm: 3 },
+            bleed: { enabled: true, mm: 2, color: '#ffffff', fill: 'color' },
+          },
+          cards: [bledCard],
+        }),
+      );
+      const content = pageContent(doc, 0);
+      // Cuatro bandas recortadas más la carta: 5 recortes y 5 dibujados de la misma imagen.
+      expect(content.match(/re\s+W\s+n/g)).toHaveLength(5);
+      expect(content.match(/\bDo\b/g)).toHaveLength(5);
+      expect(imageStreams(doc)).toHaveLength(1);
+      // Ninguna matriz negativa de reflejo o estirado.
+      expect(content).not.toMatch(/-\d+(\.\d+)? 0 0 1 .* cm/);
+      expect(content).not.toMatch(/1 0 0 -\d+(\.\d+)? .* cm/);
+    });
+
+    it('con cartas pegadas recorta al borde real y no dibuja bandas', async () => {
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: {
+            ...DEFAULT_SETTINGS,
+            placement: 'together',
+            sourceBleed: { enabled: true, mm: 3 },
+            bleed: { enabled: true, mm: 2, color: '#ffffff', fill: 'color' },
+          },
+          cards: [bledCard],
+        }),
+      );
+      const content = pageContent(doc, 0);
+      expect(content.match(/re\s+W\s+n/g)).toHaveLength(1);
+      expect(content.match(/\bDo\b/g)).toHaveLength(1);
+    });
+  });
 });
