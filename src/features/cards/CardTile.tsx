@@ -1,4 +1,4 @@
-import { memo, useId, useState } from 'react';
+import { memo, useId, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useTranslation } from 'react-i18next';
@@ -98,6 +98,7 @@ export const CardTile = memo(function CardTile({
   onSelect?: (id: string, range: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const shiftClick = useRef(false);
   const {
     attributes,
     listeners,
@@ -146,12 +147,13 @@ export const CardTile = memo(function CardTile({
             checked={selected}
             aria-label={t('selection.select', { name })}
             onClick={(e) => {
-              if (e.shiftKey) {
-                e.preventDefault();
-                onSelect(card.id, true);
-              }
+              shiftClick.current = e.shiftKey;
             }}
-            onChange={() => onSelect(card.id, false)}
+            onChange={() => {
+              const range = shiftClick.current;
+              shiftClick.current = false;
+              onSelect(card.id, range);
+            }}
           />
         </label>
       ) : null}
