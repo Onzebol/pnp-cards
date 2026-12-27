@@ -1,5 +1,5 @@
-import { layoutPage } from './layout';
-import { DEFAULT_SETTINGS, type LayoutSettings } from './settings';
+import { foldLineSegment, layoutFoldFronts, layoutPage, resolveFoldGrid } from './layout';
+import { DEFAULT_SETTINGS, type FoldAxis, type LayoutSettings } from './settings';
 import { mmToPt } from './units';
 
 // Carta estándar de 63 × 88 mm.
@@ -83,5 +83,83 @@ describe('layoutPage', () => {
     const { placements } = layoutPage(settings(), [small, small], card);
     // Misma separación que con cartas de 63 × 88 (6,949 pt), con el ancho de la carta pequeña.
     expect(placements[1].x - placements[0].x).toBeCloseTo(small.width + 6.949, 3);
+  });
+});
+
+describe('reversos para doblar (resolveFoldGrid y layoutFoldFronts)', () => {
+  const foldSettings = (
+    foldAxis: FoldAxis,
+    foldGapMm = 2,
+    over: Partial<LayoutSettings> = {},
+  ): LayoutSettings => ({
+    ...DEFAULT_SETTINGS,
+    backs: { ...DEFAULT_SETTINGS.backs, enabled: true, placement: 'fold', foldAxis, foldGapMm },
+    ...over,
+  });
+
+  it('horizontal en A4 vertical (3 × 3): cabe 1 fila de 3 cartas por mitad', () => {
+    // Media página = 421 pt; menos 8 mm (22,677) y 2 mm (5,669) = 392,654 pt.
+    // Una carta de 88 mm (249,449 pt) cabe una vez.
+    const s = foldSettings('horizontal', 2);
+    const fold = resolveFoldGrid(s, card)!;
+    expect(fold).toMatchObject({ axis: 'horizontal', columns: 3, rows: 1, perPage: 3 });
+    const fronts = layoutFoldFronts(s, fold, [card, card, card], card);
+    expect(fronts).toHaveLength(3);
+    // El borde inferior de los frentes queda a 2 mm (5,669 pt) por encima de la línea (421 pt).
+    expect(fronts[0].x).toBeCloseTo(mmToPt(8), 3);
+    expect(fronts[0].y).toBeCloseTo(421 + mmToPt(2), 3);
+    expect(fronts[2].x).toBeCloseTo(595 - mmToPt(8) - card.width, 3);
+  });
+
+  it('vertical en A4 apaisado (4 × 2): caben 2 columnas × 2 filas = 4 cartas por mitad', () => {
+    // Media página = 421 pt; menos 8 mm y 2 mm = 392,654 pt. Dos cartas de 63 mm (357,165 pt) caben.
+    const s = foldSettings('vertical', 2, { mode: 'horizontal8' });
+    const fold = resolveFoldGrid(s, card)!;
+    expect(fold).toMatchObject({ axis: 'vertical', columns: 2, rows: 2, perPage: 4 });
+    const fronts = layoutFoldFronts(s, fold, [card, card, card, card], card);
+    // Primera columna en el margen izquierdo (8 mm); segunda pegada al hueco de 2 mm antes del doblez.
+    expect(fronts[0].x).toBeCloseTo(mmToPt(8), 3);
+    expect(fronts[1].x + card.width).toBeCloseTo(421 - mmToPt(2), 3);
+    expect(fronts[0].y).toBeCloseTo(595 - mmToPt(8) - card.height, 3);
+    expect(fronts[2].y).toBeCloseTo(mmToPt(8), 3);
+  });
+
+  it('vertical en A4 vertical (3 × 3): cabe 1 columna de 3 cartas por mitad', () => {
+    // Media página = 297,5 pt; menos 8 mm y 2 mm = 269,154 pt → 1 carta de 63 mm (178,583 pt).
+    const s = foldSettings('vertical', 2);
+    const fold = resolveFoldGrid(s, card)!;
+    expect(fold).toMatchObject({ axis: 'vertical', columns: 1, rows: 3, perPage: 3 });
+    const fronts = layoutFoldFronts(s, fold, [card, card, card], card);
+    expect(fronts[0].x + card.width).toBeCloseTo(297.5 - mmToPt(2), 3);
+  });
+
+  it('con cartas pegadas, las filas/columnas se apilan junto al hueco del doblez', () => {
+    const s = foldSettings('vertical', 2, { mode: 'horizontal8', placement: 'together' });
+    const fold = resolveFoldGrid(s, card)!;
+    const fronts = layoutFoldFronts(s, fold, [card, card, card, card], card);
+    expect(fronts[1].x + card.width).toBeCloseTo(421 - mmToPt(2), 3);
+    expect(fronts[1].x - fronts[0].x).toBeCloseTo(card.width, 6);
+  });
+
+  it('devuelve null si no cabe ninguna carta en media página', () => {
+    // Carta de tarot (70 × 120 mm) en A4 apaisado (media altura 105 mm) con doblez horizontal.
+    const tarot = { width: mmToPt(70), height: mmToPt(120) };
+    const s = foldSettings('horizontal', 2, { mode: 'horizontal8' });
+    expect(resolveFoldGrid(s, tarot)).toBeNull();
+  });
+
+  it('foldLineSegment cruza la página por el centro exacto', () => {
+    expect(foldLineSegment({ width: 595, height: 842 }, 'horizontal')).toEqual({
+      x1: 0,
+      y1: 421,
+      x2: 595,
+      y2: 421,
+    });
+    expect(foldLineSegment({ width: 842, height: 595 }, 'vertical')).toEqual({
+      x1: 421,
+      y1: 0,
+      x2: 421,
+      y2: 595,
+    });
   });
 });

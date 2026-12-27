@@ -5,6 +5,7 @@ import {
   bleedLocalSide,
   bleedPixel,
   bleedRects,
+  clipBleedToHalf,
   effectiveBleedPt,
   type BleedBand,
   type BleedSide,
@@ -356,5 +357,24 @@ describe('bleedPixel', () => {
 describe('bandas y mmToPt', () => {
   it('el ancho de las bandas es el margen de corte en puntos', () => {
     expect(mmToPt(2)).toBeCloseTo(z, 9);
+  });
+});
+
+describe('clipBleedToHalf', () => {
+  it('recorta las bandas en la línea de doblez y descarta las que quedan fuera', () => {
+    // Caja cuyo borde inferior está a 1 pt sobre y = 421, con margen de 5 pt → sobresale 4 pt.
+    const bands: BleedBand[] = [
+      { rect: { x: 100, y: 417, width: 50, height: 5 }, card: 0, side: 'bottom' },
+      { rect: { x: 100, y: 410, width: 50, height: 5 }, card: 0, side: 'bottom' },
+    ];
+    const clipped = clipBleedToHalf(bands, {
+      minX: -Infinity,
+      maxX: Infinity,
+      minY: 421,
+      maxY: Infinity,
+    });
+    expect(clipped).toEqual([
+      { rect: { x: 100, y: 421, width: 50, height: 1 }, card: 0, side: 'bottom' },
+    ]);
   });
 });

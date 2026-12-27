@@ -123,7 +123,10 @@ describe('abrir un proyecto', () => {
     const json = serializeProject({
       name: 'Mazmorra',
       folder: 'cartas',
-      settings: { ...DEFAULT_SETTINGS, backs: { enabled: true, flip: 'short' } },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' },
+      },
       cards: [
         { path: 'heroes/elfo.png', name: 'elfo.png', copies: 3 },
         { path: 'orco.png', name: 'orco.png', copies: 2, noBack: true },
@@ -142,7 +145,11 @@ describe('abrir un proyecto', () => {
       ['orco.png', true],
     ]);
     expect(back).toMatchObject({ path: 'reversos/dorso.png', name: 'dorso.png' });
-    expect(useSettingsStore.getState().settings.backs).toEqual({ enabled: true, flip: 'short' });
+    expect(useSettingsStore.getState().settings.backs).toEqual({
+      ...DEFAULT_SETTINGS.backs,
+      enabled: true,
+      flip: 'short',
+    });
   });
 
   it('si el reverso no está en la carpeta, lo dice y lo conserva para no perderlo', async () => {
@@ -168,7 +175,10 @@ describe('abrir un proyecto', () => {
     const json = serializeProject({
       name: 'Panteón',
       folder: 'cartas',
-      settings: { ...DEFAULT_SETTINGS, backs: { enabled: true, flip: 'long' } },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+      },
       cards: [
         { path: 'templos/egipcio.png', name: 'egipcio.png', copies: 1, back: trasera },
         { path: 'templos/fenicio.png', name: 'fenicio.png', copies: 1, back: trasera },

@@ -102,6 +102,7 @@
     "dividerLabel": "Ancho de la vista previa",
     "dividerHint": "Arrastra para cambiar el ancho de la vista previa; doble clic para el ancho por defecto",
     "errorNoBack": "Elige la imagen del reverso en Ajustes › Reverso, o quita los reversos.",
+    "errorFoldNoFit": "No cabe ninguna carta en media página para doblar. Prueba a cambiar la línea de doblez, reducir los márgenes o elegir una página más grande.",
     "emptyHelp": "Si es tu primera vez, empieza por"
   },
   "settings": {
@@ -208,6 +209,15 @@
     "backSize": "{{w}} × {{h}} px",
     "backFit": "Se ajusta al tamaño de cada carta; si tiene otra forma, se recorta centrado.",
     "backPerCard": "Para dejar una carta sin reverso, márcalo en su información.",
+    "backPlacement": "Dónde van los reversos",
+    "backPlacementDuplex": "En otra página (doble cara)",
+    "backPlacementFold": "Al lado de cada carta, para doblar",
+    "backFoldTemplateHint": "Con una plantilla no se pueden colocar reversos para doblar: cada carta ya tiene su hueco fijo.",
+    "foldAxis": "Línea de doblez",
+    "foldAxisHorizontal": "Horizontal (frentes arriba, reversos abajo)",
+    "foldAxisVertical": "Vertical (frentes a la izquierda, reversos a la derecha)",
+    "foldGap": "Hueco junto al doblez",
+    "foldGapHint": "Separación entre la línea discontinua de doblez y las cartas más cercanas, para que el pliegue no caiga en el borde.",
     "flip": "Volteo del papel",
     "flipLong": "Por el borde largo",
     "flipShort": "Por el borde corto",

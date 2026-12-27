@@ -6,6 +6,10 @@ export type Placement = 'separated' | 'together';
 export type CutLineStyle = 'normal' | 'full' | 'cross';
 /** Por dónde se da la vuelta al papel al imprimir a doble cara. */
 export type BackFlip = 'long' | 'short';
+/** Dónde van los reversos: en otra página (doble cara) o en la misma, para doblar. */
+export type BackPlacement = 'duplex' | 'fold';
+/** Orientación de la línea de doblez: horizontal (arriba/abajo) o vertical (izquierda/derecha). */
+export type FoldAxis = 'horizontal' | 'vertical';
 /** Cómo se rellena el margen de corte: color plano o a partir de la propia carta. */
 export type BleedFill = 'color' | 'stretch' | 'mirror';
 
@@ -34,10 +38,17 @@ export interface LayoutSettings {
   marginMm: number;
   rightToLeft: boolean;
   /**
-   * Páginas de reversos detrás de cada página de cartas, en espejo. La imagen del reverso va con
-   * las cartas, no aquí.
+   * Reversos: en otra página en espejo (doble cara) o al lado en la misma página para doblar.
+   * La imagen del reverso va con las cartas, no aquí.
    */
-  backs: { enabled: boolean; flip: BackFlip };
+  backs: {
+    enabled: boolean;
+    flip: BackFlip;
+    placement: BackPlacement;
+    foldAxis: FoldAxis;
+    /** Hueco entre la línea de doblez y las cartas más cercanas, en mm. */
+    foldGapMm: number;
+  };
   /**
    * Ajuste de la impresora: cuánto se desplaza todo lo dibujado en las páginas de reversos, en
    * mm, a la derecha (x) y hacia arriba (y) de la página tal como sale de la impresora. Es de
@@ -112,7 +123,13 @@ export const DEFAULT_SETTINGS: LayoutSettings = {
   placement: 'separated',
   marginMm: 8,
   rightToLeft: false,
-  backs: { enabled: false, flip: 'long' },
+  backs: {
+    enabled: false,
+    flip: 'long',
+    placement: 'duplex',
+    foldAxis: 'horizontal',
+    foldGapMm: 2,
+  },
   backOffsetMm: { x: 0, y: 0 },
   header: false,
   ruler: { enabled: false, allPages: false },
@@ -167,4 +184,11 @@ export function mergeSettings(saved: DeepPartial<LayoutSettings> | undefined): L
 export function activeSourceBleedMm(settings: LayoutSettings): number {
   if (settings.crop.enabled || !settings.sourceBleed.enabled) return 0;
   return Math.max(0, settings.sourceBleed.mm);
+}
+
+/** Si los reversos van al lado de cada carta para doblar (con plantilla no aplica). */
+export function isFoldBacks(settings: LayoutSettings): boolean {
+  return (
+    settings.backs.enabled && settings.backs.placement === 'fold' && settings.mode !== 'template'
+  );
 }

@@ -1,4 +1,4 @@
-import { activeSourceBleedMm, DEFAULT_SETTINGS, mergeSettings } from './settings';
+import { activeSourceBleedMm, DEFAULT_SETTINGS, isFoldBacks, mergeSettings } from './settings';
 
 describe('mergeSettings', () => {
   it('completa el relleno del margen de corte con «color» en configuraciones antiguas', () => {
@@ -40,5 +40,39 @@ describe('activeSourceBleedMm', () => {
       0,
     );
     expect(activeSourceBleedMm({ ...on, sourceBleed: { enabled: true, mm: -1 } })).toBe(0);
+  });
+});
+
+describe('reversos para doblar en mergeSettings e isFoldBacks', () => {
+  it('completa placement, foldAxis y foldGapMm en proyectos antiguos', () => {
+    expect(mergeSettings({ backs: { enabled: true, flip: 'short' } }).backs).toEqual({
+      enabled: true,
+      flip: 'short',
+      placement: 'duplex',
+      foldAxis: 'horizontal',
+      foldGapMm: 2,
+    });
+    expect(
+      mergeSettings({
+        backs: { enabled: true, placement: 'fold', foldAxis: 'vertical', foldGapMm: 3 },
+      }).backs,
+    ).toEqual({
+      enabled: true,
+      flip: 'long',
+      placement: 'fold',
+      foldAxis: 'vertical',
+      foldGapMm: 3,
+    });
+  });
+
+  it('isFoldBacks solo es true con reversos activados, modo doblar y sin plantilla', () => {
+    const fold = {
+      ...DEFAULT_SETTINGS,
+      backs: { ...DEFAULT_SETTINGS.backs, enabled: true, placement: 'fold' as const },
+    };
+    expect(isFoldBacks(DEFAULT_SETTINGS)).toBe(false);
+    expect(isFoldBacks(fold)).toBe(true);
+    expect(isFoldBacks({ ...fold, mode: 'template' })).toBe(false);
+    expect(isFoldBacks({ ...fold, backs: { ...fold.backs, enabled: false } })).toBe(false);
   });
 });

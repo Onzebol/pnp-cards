@@ -311,6 +311,18 @@
           "type": "p",
           "text": "In the preview, the backs pages appear after each page of cards."
         },
+        {
+          "type": "h",
+          "text": "Backs to fold (without double-sided printing)"
+        },
+        {
+          "type": "p",
+          "text": "If your printer isn’t double-sided, or you want to avoid alignment shifts when flipping the paper by hand, choose “Next to each card, to fold” under Where the backs go. Each page puts the fronts on one half and their backs symmetrically on the other half, separated by a dashed fold line. Fold the sheet along that line, glue the two halves together and cut: fronts and backs always line up and the card comes out stiffer."
+        },
+        {
+          "type": "p",
+          "text": "With a horizontal fold line, fronts go on top and backs below, rotated 180° so they end up upright when folded. With a vertical fold line, fronts go on the left and backs in the symmetric position on the right, upright. “Gap next to the fold” keeps the cards away from the crease (2 mm by default) so the fold doesn’t land on the card edge. Cut lines are drawn separately for each half without crossing the fold. This option isn’t available with templates."
+        },
         { "type": "h", "text": "Printer adjustment" },
         {
           "type": "p",

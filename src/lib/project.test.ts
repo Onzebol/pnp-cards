@@ -16,7 +16,7 @@ const withBack: ProjectFile = {
   ...project,
   settings: {
     ...DEFAULT_SETTINGS,
-    backs: { enabled: true, flip: 'short' },
+    backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' },
     backOffsetMm: { x: 1.5, y: -0.5 },
   },
   cards: [

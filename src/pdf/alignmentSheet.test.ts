@@ -25,7 +25,7 @@ const texts = textsOf(es.sheet, es.sheet.flipLong);
 const withFlip = (flip: 'long' | 'short', over: Partial<LayoutSettings> = {}): LayoutSettings => ({
   ...DEFAULT_SETTINGS,
   ...over,
-  backs: { enabled: true, flip },
+  backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip },
 });
 
 const lines = (content: string) => content.match(/\bl\b/g)?.length ?? 0;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { track } from '../../analytics/track';
 import { downloadUrl as download } from '../../components/download';
@@ -6,6 +6,8 @@ import { formatSize } from '../../components/formatSize';
 import { lowResolution } from '../../lib/cardInfo';
 import { safeFileName } from '../../lib/filename';
 import { resolveGrid } from '../../lib/layout';
+import { planDocument } from '../../lib/plan';
+import { isFoldBacks } from '../../lib/settings';
 import {
   cardBack,
   printableBack,
@@ -35,13 +37,33 @@ type NewBackLike = Pick<BackImage, 'format' | 'widthPx' | 'heightPx'> & { blob: 
 
 export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?: GeneratePdf }) {
   const { t, i18n } = useTranslation();
-  const total = useCardsStore((s) => totalCards(printableCards(s.cards)));
-  const perPage = useSettingsStore((s) => resolveGrid(s.settings).perPage);
-  // Con reversos, cada página de cartas lleva detrás otra de reversos.
-  const sides = useSettingsStore((s) => (s.settings.backs.enabled ? 2 : 1));
+  const allCards = useCardsStore((s) => s.cards);
+  const back = printableBack(useCardsStore((s) => s.back));
+  const backs = useCardsStore((s) => s.backs);
+  const settings = useSettingsStore((s) => s.settings);
+  const cards = useMemo(() => printableCards(allCards), [allCards]);
+  const total = totalCards(cards);
+  const foldMode = isFoldBacks(settings);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
-  const pages = Math.ceil(total / perPage) * sides;
+  const pages = useMemo(() => {
+    if (total === 0) return 0;
+    if (!foldMode) {
+      const perPage = resolveGrid(settings).perPage;
+      // Con reversos a doble cara, cada página de cartas lleva detrás otra de reversos.
+      const sides = settings.backs.enabled ? 2 : 1;
+      return Math.ceil(total / perPage) * sides;
+    }
+    try {
+      return planDocument(
+        settings,
+        cards.map((c) => ({ ...c, blank: c.blob === null, ...cardBack(c, backs) })),
+        back,
+      ).pages.length;
+    } catch {
+      return 0;
+    }
+  }, [total, foldMode, settings, cards, backs, back]);
   const readyUrl = status.kind === 'ready' ? status.url : null;
 
   // Libera el PDF anterior al generar otro o al salir de la pantalla.
@@ -81,10 +103,15 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
           header: {
             name: projectName || t('cards.pdfTitle'),
             // «{{n}}» y «{{total}}» se dejan tal cual: el worker los rellena en cada página.
-            pageLabel: t(settings.backs.enabled ? 'cards.headerSheet' : 'cards.headerPage', {
-              n: '{{n}}',
-              total: '{{total}}',
-            }),
+            pageLabel: t(
+              settings.backs.enabled && !isFoldBacks(settings)
+                ? 'cards.headerSheet'
+                : 'cards.headerPage',
+              {
+                n: '{{n}}',
+                total: '{{total}}',
+              },
+            ),
           },
           cards: cards.map((c, i) => {
             const { noBack, ownBack } = ownBacks[i];
@@ -113,9 +140,19 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
       );
       download(url, fileName);
       if (tab) tab.location.href = url;
-      const pages =
-        Math.ceil(totalCards(cards) / resolveGrid(settings).perPage) *
-        (settings.backs.enabled ? 2 : 1);
+      const pages = isFoldBacks(settings)
+        ? planDocument(
+            settings,
+            cards.map((c, i) => ({
+              ...c,
+              blank: c.blob === null,
+              noBack: ownBacks[i].noBack,
+              ownBack: ownBacks[i].ownBack,
+            })),
+            back,
+          ).pages.length
+        : Math.ceil(totalCards(cards) / resolveGrid(settings).perPage) *
+          (settings.backs.enabled ? 2 : 1);
       track({
         name: 'pdf-generado',
         pages,
@@ -150,6 +187,8 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
         setStatus({ kind: 'error', message: t('cards.errorTemplate') });
       } else if (err instanceof TaskError && err.code === 'no-back') {
         setStatus({ kind: 'error', message: t('cards.errorNoBack') });
+      } else if (err instanceof TaskError && err.code === 'fold-no-fit') {
+        setStatus({ kind: 'error', message: t('cards.errorFoldNoFit') });
       } else if (err instanceof TaskError && err.code === 'empty') {
         setStatus({ kind: 'error', message: t('cards.errorEmpty') });
       } else {
@@ -213,7 +252,7 @@ export function PrintPanel({ generatePdf = defaultGeneratePdf }: { generatePdf?:
         </div>
         <div className={styles.printBar}>
           <span className={styles.pages}>
-            {total > 0 ? t('cards.pages', { count: pages }) : null}
+            {pages > 0 ? t('cards.pages', { count: pages }) : null}
           </span>
           {running ? (
             <button

@@ -43,7 +43,7 @@ export function RadioGroup<T extends string>({
   /** Oculta la leyenda a la vista (no a los lectores de pantalla) si repite el título. */
   hideLegend?: boolean;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean }[];
   onChange: (value: T) => void;
 }) {
   const name = useId();
@@ -57,6 +57,7 @@ export function RadioGroup<T extends string>({
             name={name}
             value={o.value}
             checked={value === o.value}
+            disabled={o.disabled}
             onChange={() => onChange(o.value)}
           />
           <span>{o.label}</span>

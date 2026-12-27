@@ -1,11 +1,19 @@
-import { bleedRects, effectiveBleedPt, type BleedBand } from './bleed';
+import { bleedRects, clipBleedToHalf, effectiveBleedPt, type BleedBand } from './bleed';
 import { cardSize, hasTrimmedBleed, rotatedImage, type Size } from './cardSize';
 import { cornerRadius } from './corners';
 import { backCrop, CROP_DPI, cropRect, sourceBleedCrop, type PxRect } from './crop';
-import { cutLines, type CutLines } from './cutLines';
+import { cutLines, foldCutLines, type CutLines, type Segment } from './cutLines';
 import type { Dpi } from './dpi';
 import { headerPlacement, type HeaderPlacement } from './header';
-import { isMirrored, layoutPage, resolveGrid, type Placement } from './layout';
+import {
+  foldLineSegment,
+  isMirrored,
+  layoutFoldFronts,
+  layoutPage,
+  resolveFoldGrid,
+  resolveGrid,
+  type Placement,
+} from './layout';
 import { cardRotations, slotRotation } from './rotation';
 import { rulerPlacement, type RulerPlacement } from './ruler';
 import {
@@ -17,7 +25,7 @@ import {
   type Template,
 } from './template';
 import { mmToPt } from './units';
-import { activeSourceBleedMm, type LayoutSettings } from './settings';
+import { activeSourceBleedMm, isFoldBacks, type LayoutSettings } from './settings';
 
 export interface CardSpec {
   widthPx: number;
@@ -50,7 +58,9 @@ export interface PlannedItem {
    * del hueco de la plantilla o el del reverso. Ausente, la carta va derecha.
    */
   rotation?: Rotation;
-  /** En una página de reversos: el reverso es el propio de la carta, no el común. */
+  /** Este hueco dibuja un reverso (en la mitad de reversos de una página para doblar). */
+  isBack?: true;
+  /** En un reverso: es el propio de la carta, no el común. */
   ownBack?: true;
 }
 
@@ -69,6 +79,8 @@ export interface PlannedPage {
   /** Bandas del margen de corte, con la carta y el lado que rellena cada una. */
   bleed: BleedBand[];
   cutLines: CutLines | null;
+  /** Línea discontinua de doblez (de borde a borde), solo con reversos para doblar. */
+  foldLine: Segment | null;
   /** Cabecera con el nombre y el número de hoja; solo en páginas de cartas, si cabe. */
   header: HeaderPlacement | null;
   /** Regla de comprobación; solo en la primera página de cartas (o en todas), si cabe. */
@@ -87,7 +99,8 @@ export interface DocumentPlan {
   clampedCards: number[];
 }
 
-export type PlanErrorCode = 'empty' | 'blank-without-size' | 'no-template' | 'no-back';
+export type PlanErrorCode =
+  'empty' | 'blank-without-size' | 'no-template' | 'no-back' | 'fold-no-fit';
 
 export class PlanError extends Error {
   constructor(readonly code: PlanErrorCode) {
@@ -188,6 +201,7 @@ function backPage(
       items.map((_, i) => i),
     ),
     cutLines: null,
+    foldLine: null,
     header: null,
     ruler: null,
     cornerRadius: front.cornerRadius,
@@ -344,6 +358,7 @@ function planTemplate(
       header,
       ruler: rulerOn(pages.length + 1),
       cornerRadius: radius,
+      foldLine: null,
       cutLines: lines.enabled
         ? {
             lineWidth: mmToPt(lines.widthHundredthsMm / 100),
@@ -356,8 +371,114 @@ function planTemplate(
 }
 
 /**
+ * Planifica páginas con reversos para doblar: media página lleva los frentes (arriba en horizontal,
+ * izquierda en vertical) y la otra media sus reversos en posición simétrica, con una línea
+ * discontinua de doblez en medio.
+ */
+function planFold(
+  settings: LayoutSettings,
+  sequence: number[],
+  cards: CardSpec[],
+  sizes: Size[],
+  rotations: Rotation[],
+  itemCrops: (PxRect | null)[],
+  sourceBleedPt: number,
+  back: BackSpec | null,
+): PlannedPage[] {
+  if (!cards.some((c) => backOf(c, back) !== null)) throw new PlanError('no-back');
+  const reference = sizes[sequence[0]];
+  const fold = resolveFoldGrid(settings, reference);
+  if (!fold) throw new PlanError('fold-no-fit');
+
+  const { width: W, height: H } = fold.page;
+  const horizontal = fold.axis === 'horizontal';
+  const mirrorBox = (box: Placement): Placement =>
+    horizontal ? { ...box, y: H - box.y - box.height } : { ...box, x: W - box.x - box.width };
+  const frontBounds = horizontal
+    ? { minX: -Infinity, maxX: Infinity, minY: H / 2, maxY: Infinity }
+    : { minX: -Infinity, maxX: W / 2, minY: -Infinity, maxY: Infinity };
+  const backBounds = horizontal
+    ? { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: H / 2 }
+    : { minX: W / 2, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+
+  const frontFrame = layoutFoldFronts(
+    settings,
+    fold,
+    Array<Size>(fold.perPage).fill(reference),
+    reference,
+  );
+  const { header, rulerOn } = pageExtras(settings, fold.page, [
+    ...frontFrame,
+    ...frontFrame.map(mirrorBox),
+  ]);
+  const radius = cornerRadius(settings);
+  const foldLine = foldLineSegment(fold.page, fold.axis);
+
+  const pages: PlannedPage[] = [];
+  for (let start = 0; start < sequence.length; start += fold.perPage) {
+    const number = pages.length + 1;
+    const pageCards = sequence.slice(start, start + fold.perPage);
+    const pageSizes = pageCards.map((i) => sizes[i]);
+    const frontPlacements = layoutFoldFronts(settings, fold, pageSizes, reference);
+    const frontItems: PlannedItem[] = pageCards.map((card, i) => ({
+      card,
+      placement: frontPlacements[i],
+      crop: itemCrops[card],
+      ...(rotations[card] === 0 ? {} : { rotation: rotations[card] }),
+    }));
+    const backItems: PlannedItem[] = frontItems
+      .filter((item) => backOf(cards[item.card], back) !== null)
+      .map(({ card, placement: box, rotation }): PlannedItem => {
+        const own = cards[card].ownBack;
+        const backRot = (horizontal ? FLIPPED_ROTATION : MIRRORED_ROTATION)[rotation ?? 0];
+        const local = slotLocalSize(box, backRot);
+        return {
+          card,
+          placement: mirrorBox(box),
+          crop: backCrop(own ?? back!, local, sourceBleedPt),
+          rotation: rotation === undefined && backRot === 0 ? undefined : backRot,
+          isBack: true,
+          ...(own ? { ownBack: true as const } : {}),
+        };
+      });
+    const frontBleed = clipBleedToHalf(
+      bleedRects(
+        frontPlacements,
+        settings,
+        frontItems.map((item, i) =>
+          cards[item.card].blank || (sourceBleedPt > 0 && item.crop === null) ? null : i,
+        ),
+      ),
+      frontBounds,
+    );
+    const backBleed = clipBleedToHalf(
+      bleedRects(
+        backItems.map((i) => i.placement),
+        settings,
+        backItems.map((_, i) => frontItems.length + i),
+      ),
+      backBounds,
+    );
+    pages.push({
+      number,
+      sheet: number,
+      side: 'front',
+      size: fold.page,
+      items: [...frontItems, ...backItems],
+      bleed: [...frontBleed, ...backBleed],
+      cutLines: foldCutLines(settings, fold, pageSizes[0], reference),
+      foldLine,
+      header,
+      ruler: rulerOn(number),
+      cornerRadius: radius,
+    });
+  }
+  return pages;
+}
+
+/**
  * Plan completo del PDF: qué carta va en cada hueco de cada página, con sus cortes y, si están
- * activados, las páginas de reversos (con la imagen `back`).
+ * activados, los reversos (en otra página o en la misma, para doblar).
  */
 export function planDocument(
   settings: LayoutSettings,
@@ -395,6 +516,21 @@ export function planDocument(
     const local = slotLocalSize({ x: 0, y: 0, ...sizes[i] }, rotations[i]);
     return sourceBleedCrop(c, local, sourceBleedPt);
   });
+
+  if (isFoldBacks(settings)) {
+    const pages = planFold(
+      settings,
+      sequence,
+      cards,
+      sizes,
+      rotations,
+      itemCrops,
+      sourceBleedPt,
+      back,
+    );
+    return { pages, total: sequence.length, sheets: pages.length, clampedCards };
+  }
+
   const { perPage } = resolveGrid(settings);
   const radius = cornerRadius(settings);
   const reference = sizes[sequence[0]];
@@ -431,6 +567,7 @@ export function planDocument(
         ),
       ),
       cutLines: cutLines(settings, pageSizes[0], reference),
+      foldLine: null,
       header,
       ruler: rulerOn(number),
       cornerRadius: radius,

@@ -51,7 +51,9 @@ describe('PagePreview', () => {
 
   it('con reversos, detrás de cada página muestra la de reversos con su imagen', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack(image('dorso.png'));
     useCardsStore.getState().addImages([image('a x3.png')]);
     const { container } = render(<PagePreview />);
@@ -65,7 +67,9 @@ describe('PagePreview', () => {
 
   it('con reversos propios, cada carta muestra el suyo y las demás el común', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack(image('dorso.png'));
     useCardsStore.getState().addImages([image('a.png'), image('b.png'), image('c.png')]);
     const [a, b] = useCardsStore.getState().cards;
@@ -81,7 +85,9 @@ describe('PagePreview', () => {
 
   it('sin reverso común, solo muestra los reversos propios', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().addImages([image('a.png'), image('b.png')]);
     const [a] = useCardsStore.getState().cards;
     useCardsStore
@@ -95,7 +101,9 @@ describe('PagePreview', () => {
 
   it('el reverso propio que falta deja el hueco vacío', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack(image('dorso.png'));
     useCardsStore.getState().addImages([image('a.png'), image('b.png')]);
     const [a] = useCardsStore.getState().cards;
@@ -108,7 +116,9 @@ describe('PagePreview', () => {
   });
 
   it('con reversos pero sin imagen, pide elegirla', () => {
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack(null);
     useCardsStore.getState().addImages([image('a.png')]);
     render(<PagePreview />);
@@ -196,6 +206,46 @@ describe('PagePreview', () => {
     render(<PagePreview />);
     expect(screen.getByRole('alert')).toHaveTextContent('fuerza el ancho y el alto');
   });
+
+  it('con reversos para doblar, muestra frentes, reversos y la línea discontinua de doblez en una sola página', () => {
+    useSettingsStore.getState().update({
+      backs: {
+        ...DEFAULT_SETTINGS.backs,
+        enabled: true,
+        placement: 'fold',
+        foldAxis: 'horizontal',
+        foldGapMm: 2,
+      },
+    });
+    useCardsStore.getState().setBack(image('dorso.png'));
+    useCardsStore.getState().addImages([image('a x2.png')]);
+    const { container } = render(<PagePreview />);
+    expect(screen.getByText('Página 1 de 1')).toBeInTheDocument();
+    // Dos frentes + dos reversos = 4 imágenes en la misma página.
+    expect(images(container)).toHaveLength(4);
+    expect(screen.getByTestId('fold-line')).toBeInTheDocument();
+  });
+
+  it('avisa si ninguna carta cabe en media página para doblar', () => {
+    useSettingsStore.getState().update({
+      mode: 'horizontal8',
+      forceWidth: true,
+      forceHeight: true,
+      cardWidthMm: 70,
+      cardHeightMm: 120,
+      backs: {
+        ...DEFAULT_SETTINGS.backs,
+        enabled: true,
+        placement: 'fold',
+        foldAxis: 'horizontal',
+        foldGapMm: 2,
+      },
+    });
+    useCardsStore.getState().setBack(image('dorso.png'));
+    useCardsStore.getState().addImages([image('a.png')]);
+    render(<PagePreview />);
+    expect(screen.getByRole('alert')).toHaveTextContent('No cabe ninguna carta en media página');
+  });
 });
 
 describe('CropDialog', () => {
@@ -275,7 +325,10 @@ describe('CropDialog', () => {
 
     it('con reversos numera hojas y no la pone en las páginas de reversos', async () => {
       const user = userEvent.setup();
-      useSettingsStore.getState().update({ header: true, backs: { enabled: true, flip: 'long' } });
+      useSettingsStore.getState().update({
+        header: true,
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+      });
       useCardsStore.getState().setBack(image('dorso.png'));
       useCardsStore.getState().addImages([image('a x10.png')]);
       const { container } = render(<PagePreview />);
@@ -330,7 +383,7 @@ describe('CropDialog', () => {
       const user = userEvent.setup();
       useSettingsStore.getState().update({
         ruler: { enabled: true, allPages: true },
-        backs: { enabled: true, flip: 'long' },
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
       });
       useCardsStore.getState().setBack(image('dorso.png'));
       useCardsStore.getState().addImages([image('a x10.png')]);

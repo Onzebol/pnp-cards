@@ -105,7 +105,7 @@ describe('buildPdf', () => {
     const back = { data: new Blob([png]), format: 'png' as const, widthPx: 30, heightPx: 30 };
     const withBacks = (flip: 'long' | 'short') => ({
       ...DEFAULT_SETTINGS,
-      backs: { enabled: true, flip },
+      backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip },
     });
 
     it('intercala una página de reversos tras cada página de cartas', async () => {
@@ -256,7 +256,11 @@ describe('buildPdf', () => {
     it('con reversos, las páginas de reversos no llevan cabecera y las hojas se numeran seguidas', async () => {
       const doc = await PDFDocument.load(
         await buildPdf({
-          settings: { ...DEFAULT_SETTINGS, header: true, backs: { enabled: true, flip: 'long' } },
+          settings: {
+            ...DEFAULT_SETTINGS,
+            header: true,
+            backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+          },
           cards: [card(jpg, 'jpeg', 10)],
           back: { data: new Blob([png]), format: 'png', widthPx: 30, heightPx: 42 },
           header: { name: 'Dragones', pageLabel: 'Hoja {{n}} de {{total}}' },
@@ -355,7 +359,7 @@ describe('buildPdf', () => {
           settings: {
             ...DEFAULT_SETTINGS,
             ruler: { enabled: true, allPages: true },
-            backs: { enabled: true, flip: 'long' },
+            backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
           },
           cards: [card(jpg, 'jpeg', 10)],
           back: { data: new Blob([png]), format: 'png', widthPx: 30, heightPx: 42 },
@@ -471,7 +475,11 @@ describe('buildPdf', () => {
     it('también aclara los reversos, pero no las cartas en blanco', async () => {
       const build = (inkSaver: boolean) =>
         buildPdf({
-          settings: { ...DEFAULT_SETTINGS, inkSaver, backs: { enabled: true, flip: 'long' } },
+          settings: {
+            ...DEFAULT_SETTINGS,
+            inkSaver,
+            backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+          },
           cards: [card(jpg, 'jpeg', 1), { ...card(jpg, 'jpeg', 1), data: null }],
           back: { data: new Blob([png]), format: 'png', widthPx: 30, heightPx: 42 },
         });
@@ -599,7 +607,10 @@ describe('buildPdf', () => {
       const back = { data: new Blob([png]), format: 'png' as const, widthPx: 30, heightPx: 30 };
       const doc = await PDFDocument.load(
         await buildPdf({
-          settings: { ...rounded, backs: { enabled: true, flip: 'long' } },
+          settings: {
+            ...rounded,
+            backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' },
+          },
           cards: [{ ...card(png, 'png', 1), rotation: 90 }],
           back,
         }),
@@ -676,6 +687,64 @@ describe('buildPdf', () => {
       const content = pageContent(doc, 0);
       expect(content.match(/re\s+W\s+n/g)).toHaveLength(1);
       expect(content.match(/\bDo\b/g)).toHaveLength(1);
+    });
+  });
+
+  describe('con reversos para doblar', () => {
+    const back = { data: new Blob([png]), format: 'png' as const, widthPx: 30, heightPx: 42 };
+    const fold = (foldAxis: 'horizontal' | 'vertical', over = {}) => ({
+      ...DEFAULT_SETTINGS,
+      backs: {
+        ...DEFAULT_SETTINGS.backs,
+        enabled: true,
+        placement: 'fold' as const,
+        foldAxis,
+        foldGapMm: 2,
+      },
+      ...over,
+    });
+
+    it('pone frentes y reversos en la misma página con una línea discontinua de doblez', async () => {
+      const progress: [number, number][] = [];
+      const doc = await PDFDocument.load(
+        await buildPdf(
+          {
+            settings: fold('horizontal'),
+            cards: [card(jpg, 'jpeg', 2)],
+            back,
+          },
+          (done, total) => progress.push([done, total]),
+        ),
+      );
+      expect(doc.getPageCount()).toBe(1);
+      // Dos cartas y sus dos reversos = 4 dibujados; las imágenes se incrustan una sola vez cada una.
+      const content = pageContent(doc, 0);
+      expect(content.match(/\bDo\b/g)).toHaveLength(4);
+      expect(imageStreams(doc)).toHaveLength(2);
+      // Línea discontinua de doblez ([5 3] 0 d) de (0, 421) a (595, 421).
+      expect(content).toContain('[5 3] 0 d');
+      expect(content).toMatch(/0 421 m\s+595 421 l/);
+      // El progreso solo cuenta los frentes.
+      expect(progress).toEqual([
+        [1, 2],
+        [2, 2],
+      ]);
+    });
+
+    it('dibuja línea vertical en el centro y admite reversos propios', async () => {
+      const own = { data: new Blob([jpg]), format: 'jpeg' as const, widthPx: 30, heightPx: 42 };
+      const doc = await PDFDocument.load(
+        await buildPdf({
+          settings: fold('vertical', { mode: 'horizontal8' }),
+          cards: [{ ...card(png, 'png', 1), ownBack: 0 }],
+          backs: [own],
+        }),
+      );
+      expect(doc.getPageCount()).toBe(1);
+      const content = pageContent(doc, 0);
+      expect(content).toContain('[5 3] 0 d');
+      expect(content).toMatch(/421 0 m\s+421 595 l/);
+      expect(content.match(/\bDo\b/g)).toHaveLength(2);
     });
   });
 });

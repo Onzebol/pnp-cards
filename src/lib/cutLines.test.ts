@@ -1,4 +1,5 @@
-import { cutLines, type Segment } from './cutLines';
+import { cutLines, foldCutLines, type Segment } from './cutLines';
+import { resolveFoldGrid } from './layout';
 import { DEFAULT_SETTINGS, type CutLineStyle, type LayoutSettings } from './settings';
 import { mmToPt } from './units';
 
@@ -68,5 +69,61 @@ describe('cutLines', () => {
       expect(segments).toHaveLength(72);
       expect(segments.map(round)).toContainEqual([29.626, 291.276, 29.626, 301.276]);
     });
+  });
+});
+
+describe('foldCutLines', () => {
+  const foldSettings = (
+    style: CutLineStyle,
+    foldAxis: 'horizontal' | 'vertical',
+    over: Partial<LayoutSettings> = {},
+  ): LayoutSettings => ({
+    ...DEFAULT_SETTINGS,
+    cutLines: { enabled: true, style, color: '#000', widthHundredthsMm: 4 },
+    backs: { ...DEFAULT_SETTINGS.backs, enabled: true, placement: 'fold', foldAxis, foldGapMm: 2 },
+    ...over,
+  });
+
+  it('con doblez horizontal ningún segmento cruza la línea central (y = 421) y son simétricos', () => {
+    for (const style of ['normal', 'full', 'cross'] as const) {
+      const s = foldSettings(style, 'horizontal');
+      const fold = resolveFoldGrid(s, card)!;
+      const { segments } = foldCutLines(s, fold, card, card)!;
+      expect(segments.length).toBeGreaterThan(0);
+      for (const seg of segments) {
+        // O estrictamente arriba o estrictamente abajo de y = 421.
+        const above = seg.y1 > 421 && seg.y2 > 421;
+        const below = seg.y1 < 421 && seg.y2 < 421;
+        expect(above || below).toBe(true);
+      }
+      const top = segments.filter((g) => g.y1 > 421);
+      const bottom = segments.filter((g) => g.y1 < 421);
+      expect(top).toHaveLength(bottom.length);
+    }
+  });
+
+  it('con doblez vertical ningún segmento cruza la línea central (x = 421) y son simétricos', () => {
+    for (const style of ['normal', 'full', 'cross'] as const) {
+      const s = foldSettings(style, 'vertical', { mode: 'horizontal8' });
+      const fold = resolveFoldGrid(s, card)!;
+      const { segments } = foldCutLines(s, fold, card, card)!;
+      expect(segments.length).toBeGreaterThan(0);
+      for (const seg of segments) {
+        const left = seg.x1 < 421 && seg.x2 < 421;
+        const right = seg.x1 > 421 && seg.x2 > 421;
+        expect(left || right).toBe(true);
+      }
+      const left = segments.filter((g) => g.x1 < 421);
+      const right = segments.filter((g) => g.x1 > 421);
+      expect(left).toHaveLength(right.length);
+    }
+  });
+
+  it('devuelve null si las líneas de corte están desactivadas', () => {
+    const s = foldSettings('normal', 'horizontal', {
+      cutLines: { ...DEFAULT_SETTINGS.cutLines, enabled: false },
+    });
+    const fold = resolveFoldGrid(s, card)!;
+    expect(foldCutLines(s, fold, card, card)).toBeNull();
   });
 });

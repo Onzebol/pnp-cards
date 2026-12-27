@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../i18n';
+import { DEFAULT_SETTINGS } from '../../lib/settings';
 import { useCardsStore, type NewImage } from '../../store/cardsStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { BackSettings } from './BackSettings';
@@ -57,7 +58,9 @@ describe('BackSettings', () => {
 
   it('elige por qué borde se da la vuelta al papel', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     render(<BackSettings />, { wrapper: MemoryRouter });
     await open(user);
     await user.click(screen.getByLabelText('Por el borde corto'));
@@ -66,7 +69,9 @@ describe('BackSettings', () => {
 
   it('descarga la hoja de prueba con el volteo elegido y guarda el ajuste de la impresora', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'short' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' } });
     const buildSheet = vi.fn(async () => new Uint8Array([1, 2, 3]));
     URL.createObjectURL = vi.fn(() => 'blob:sheet');
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -75,7 +80,9 @@ describe('BackSettings', () => {
 
     await user.click(screen.getByRole('button', { name: 'Descargar hoja de prueba' }));
     expect(buildSheet).toHaveBeenCalledWith(
-      expect.objectContaining({ backs: { enabled: true, flip: 'short' } }),
+      expect.objectContaining({
+        backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'short' },
+      }),
       expect.objectContaining({
         title: 'Hoja de prueba de alineación',
         flip: 'Volteo del papel: por el borde corto',
@@ -97,7 +104,9 @@ describe('BackSettings', () => {
 
   it('avisa si la hoja de prueba no se puede generar', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     render(<BackSettings buildSheet={() => Promise.reject(new Error('roto'))} />, {
       wrapper: MemoryRouter,
     });
@@ -110,7 +119,9 @@ describe('BackSettings', () => {
 
   it('avisa si la imagen no se puede leer', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     render(<BackSettings loadImage={() => Promise.reject(new Error('roto'))} />, {
       wrapper: MemoryRouter,
     });
@@ -121,11 +132,49 @@ describe('BackSettings', () => {
 
   it('avisa si el reverso del proyecto no se encuentra', async () => {
     const user = userEvent.setup();
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     useCardsStore.getState().setBack({ ...backImage, blob: null, thumbUrl: null, missing: true });
     render(<BackSettings />, { wrapper: MemoryRouter });
     await open(user);
     expect(screen.getByText('No se encuentra dorso.png. Elígela otra vez.')).toBeInTheDocument();
+  });
+
+  it('permite elegir reversos para doblar, su línea de doblez y el hueco, ocultando el ajuste de impresora', async () => {
+    const user = userEvent.setup();
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
+    render(<BackSettings />, { wrapper: MemoryRouter });
+    await open(user);
+
+    await user.click(screen.getByLabelText('Al lado de cada carta, para doblar'));
+    expect(useSettingsStore.getState().settings.backs.placement).toBe('fold');
+    expect(screen.queryByText('Volteo del papel')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ajuste de la impresora')).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText(/Vertical/));
+    expect(useSettingsStore.getState().settings.backs.foldAxis).toBe('vertical');
+
+    const gap = screen.getByLabelText('Hueco junto al doblez');
+    await user.clear(gap);
+    await user.type(gap, '3,5');
+    expect(useSettingsStore.getState().settings.backs.foldGapMm).toBe(3.5);
+  });
+
+  it('con plantilla desactiva la opción de doblar con una pista', async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().update({
+      mode: 'template',
+      backs: { ...DEFAULT_SETTINGS.backs, enabled: true, placement: 'fold' },
+    });
+    render(<BackSettings />, { wrapper: MemoryRouter });
+    await open(user);
+
+    expect(screen.getByLabelText('Al lado de cada carta, para doblar')).toBeDisabled();
+    expect(screen.getByText(/Con una plantilla no se pueden colocar reversos/)).toBeInTheDocument();
+    expect(screen.getByText('Volteo del papel')).toBeInTheDocument();
   });
 });
 
@@ -140,7 +189,9 @@ describe('carta sin reverso', () => {
     expect(screen.queryByLabelText('Sin reverso')).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
 
-    useSettingsStore.getState().update({ backs: { enabled: true, flip: 'long' } });
+    useSettingsStore
+      .getState()
+      .update({ backs: { ...DEFAULT_SETTINGS.backs, enabled: true, flip: 'long' } });
     await user.click(screen.getByRole('button', { name: 'Información de mapa.png' }));
     await user.click(screen.getByLabelText('Sin reverso'));
     expect(useCardsStore.getState().cards[0].noBack).toBe(true);

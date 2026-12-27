@@ -102,6 +102,7 @@
     "dividerLabel": "Preview width",
     "dividerHint": "Drag to change the preview width; double-click for the default width",
     "errorNoBack": "Choose the back image under Settings › Backs, or turn backs off.",
+    "errorFoldNoFit": "No card fits in half a page for folding. Try changing the fold line, reducing the margins or choosing a larger page.",
     "emptyHelp": "First time here? Start with"
   },
   "settings": {
@@ -208,6 +209,15 @@
     "backSize": "{{w}} × {{h}} px",
     "backFit": "It's fitted to each card; if its shape differs, it's cropped to the centre.",
     "backPerCard": "To leave a card without a back, mark it in its info panel.",
+    "backPlacement": "Where the backs go",
+    "backPlacementDuplex": "On another page (double-sided)",
+    "backPlacementFold": "Next to each card, to fold",
+    "backFoldTemplateHint": "Folded backs can’t be used with a template: each card already has its own fixed slot.",
+    "foldAxis": "Fold line",
+    "foldAxisHorizontal": "Horizontal (fronts on top, backs below)",
+    "foldAxisVertical": "Vertical (fronts on the left, backs on the right)",
+    "foldGap": "Gap next to the fold",
+    "foldGapHint": "Space between the dashed fold line and the nearest cards, so the crease doesn’t fall right on the card edge.",
     "flip": "Paper flip",
     "flipLong": "On the long edge",
     "flipShort": "On the short edge",
